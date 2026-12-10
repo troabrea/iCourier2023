@@ -131,6 +131,10 @@ class _CourierDashboardState extends State<CourierDashboard> {
               backgroundColor: tokens.bg,
               body: BrandErrorState(
                 onRetry: () => _bloc.add(const LoadApiEvent(true)),
+                // Retrying cannot fix a broken session, so the user needs a
+                // way back to the login that does not mean reinstalling.
+                onExit: () => GetIt.I<Event<LogoutRequested>>()
+                    .broadcast(LogoutRequested()),
               ),
             );
           }

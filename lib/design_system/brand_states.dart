@@ -102,12 +102,22 @@ class BrandEmptyState extends StatelessWidget {
   }
 }
 
-/// Recoverable failure with a single retry action.
+/// Recoverable failure with a retry action and, when given, a way out.
 class BrandErrorState extends StatelessWidget {
-  const BrandErrorState({super.key, required this.onRetry, this.messageKey});
+  const BrandErrorState({
+    super.key,
+    required this.onRetry,
+    this.messageKey,
+    this.onExit,
+    this.exitLabelKey = 'volver_al_login',
+  });
 
   final VoidCallback onRetry;
   final String? messageKey;
+
+  /// Leaves the failing screen when retrying keeps failing.
+  final VoidCallback? onExit;
+  final String exitLabelKey;
 
   @override
   Widget build(BuildContext context) {
@@ -139,6 +149,14 @@ class BrandErrorState extends StatelessWidget {
               pill: true,
               onPressed: onRetry,
             ),
+            if (onExit case final exit?) ...[
+              const SizedBox(height: BrandSpace.xs),
+              TextButton(
+                key: const Key('brand-error-exit'),
+                onPressed: exit,
+                child: Text(exitLabelKey.tr()),
+              ),
+            ],
           ],
         ),
       ),

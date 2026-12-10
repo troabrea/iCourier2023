@@ -313,5 +313,6 @@
   "asistente_humano_card_titulo": "Would you like to talk to you branch?",
   "asistente_reiniciar": "Start over",
   "asistente_reiniciar_detalle": "This conversation is deleted. It cannot be recovered.",
-  "asistente_reiniciar_accion": "Delete"
+  "asistente_reiniciar_accion": "Delete",
+  "volver_al_login": "Back to login"
 }

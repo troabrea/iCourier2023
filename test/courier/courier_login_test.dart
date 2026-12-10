@@ -283,6 +283,9 @@ void _registerDependencies(BrandConfig config, _LoginService service) {
   GetIt.I.registerSingleton<event.Event<LogoutRequested>>(
     event.Event<LogoutRequested>(),
   );
+  GetIt.I.registerSingleton<event.Event<SessionExpired>>(
+    event.Event<SessionExpired>(),
+  );
 }
 
 Widget _loginApp(

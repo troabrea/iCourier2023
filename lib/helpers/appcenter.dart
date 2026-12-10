@@ -9,12 +9,15 @@ class AppCenter {
       required bool enableCrashes,
       required bool enableAnalytics}) {}
 
-  static void trackEventAsync(String s) {
+  static void trackEventAsync(String s,
+      {Map<String, Object> details = const {}}) {
     // Posthog().capture(eventName: s);
     // FirebaseAnalytics.instance.logScreenView( screenName: s, parameters: {
     //   "courier" : GetIt.I<AppInfo>().metricsPrefixKey
     // } );
-    FirebaseAnalytics.instance.logEvent(
-        name: s, parameters: {"courier": GetIt.I<AppInfo>().metricsPrefixKey});
+    FirebaseAnalytics.instance.logEvent(name: s, parameters: {
+      "courier": GetIt.I<AppInfo>().metricsPrefixKey,
+      ...details,
+    });
   }
 }

@@ -5,6 +5,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
 import 'package:icourier/services/model/mensaje.dart';
 import 'package:icourier/services/model/puntos_model.dart';
+import '../../apps/appinfo.dart';
+import '../../helpers/appcenter.dart';
 import '../../helpers/dialogs.dart';
 import '../../services/courier_service.dart';
 import '../../services/model/empresa.dart';
@@ -145,7 +147,8 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         emit(DashboardLoadingState());
         final empresa =
             await _courierService.getEmpresa(ignoreCache: event.forceRefresh);
-        final banners = await _courierService.getBanners();
+        final banners =
+            await _courierService.getBanners(ignoreCache: event.forceRefresh);
         final mensajes =
             await _courierService.getMensajes(ignoreCache: event.forceRefresh);
         final recepciones =
@@ -188,7 +191,8 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
             moreInfoUrl: moreInfoUrl,
             reclamoUrl: reclamoUrl,
             referirUrl: referirUrl));
-      } catch (e) {
+      } catch (error, stackTrace) {
+        _reportLoadFailure(error, stackTrace);
         if (generation != _loadGeneration) {
           return;
         }
@@ -196,5 +200,18 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
             withErrors: true, errorMessage: "error_favor_reintentar".tr()));
       }
     });
+  }
+
+  /// The screen only says "try again", so the cause has to be sent somewhere
+  /// we can read it. The error type is enough to tell the failures apart.
+  void _reportLoadFailure(Object error, StackTrace stackTrace) {
+    debugPrint('Dashboard load failed: $error\n$stackTrace');
+    try {
+      final prefix = GetIt.I<AppInfo>().metricsPrefixKey;
+      AppCenter.trackEventAsync('${prefix}_DASHBOARD_LOAD_FAILED',
+          details: {'error': error.runtimeType.toString()});
+    } catch (_) {
+      // Analytics is not set up (tests), or failed; the screen still recovers.
+    }
   }
 }

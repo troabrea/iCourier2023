@@ -38,3 +38,9 @@ class LogoutEvent extends CourierEvent {
   // AppCenter.track
   List<Object?> get props => [];
 }
+
+/// The stored session was rejected and already cleared by the service.
+class SessionEndedEvent extends CourierEvent {
+  @override
+  List<Object?> get props => [];
+}

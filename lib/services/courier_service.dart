@@ -195,6 +195,17 @@ class CourierService {
     await preferences.remove('${key}ExpiredAt');
   }
 
+  /// The body of a successful response. Anything else throws, so a failed
+  /// call is never remembered as data and retried from cache.
+  String _successBody(Response response) {
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw HttpException(
+          response.reasonPhrase ?? 'Error: ${response.statusCode}',
+          uri: response.request?.url);
+    }
+    return response.body;
+  }
+
   Future<List<Noticia>> getNoticias(bool ignoreCache) async {
     if (ignoreCache) {
       await _destroyCache('noticias');
@@ -256,7 +267,7 @@ class CourierService {
       final response = await get(Uri.parse(
           "https://icourierfunctions2023.azurewebsites.net/api/banners/$companyId?code=fpFuqeZ91UzYpzeIGnUrsnwmm1nR4bWFW-k0pdYHTgKOAzFu_7ZUkg=="));
       //"https://icourierfunctions.azurewebsites.net/api/banners/$companyId?code=OMjjM8DkJSlKfsKAoLEiC8W0nh1rDIvYVfLcuWQGXB1XVyqXD04/dw=="));
-      return response.body;
+      return _successBody(response);
     }, 60 * 20);
     return bannerFromJson(jsonData);
   }
@@ -273,7 +284,7 @@ class CourierService {
 
       final response = await get(Uri.parse(url));
 
-      return response.body;
+      return _successBody(response);
     }, 60 * 20);
 
     final cutoff = DateTime.now().subtract(const Duration(days: 30));
@@ -378,13 +389,8 @@ class CourierService {
         //  "https://icourierfunctions2023.azurewebsites.net/api/empresa/$companyId?code=tmBga3gqhedXc6s-nogXXN-pT9c_0MI5ENsa96Hceu5fAzFuwupkVgpo"));
         //"https://icourierfunctions.azurewebsites.net/api/empresa/$companyId?code=LZ6v34a6bVN5NQKM/I/IWUd9WujwKzrlWKJogP9EKKhQvapa7F5R0A=="));
 
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          throw Exception(
-              response.reasonPhrase ?? "Error: ${response.statusCode}");
-        }
-
         optionsMap = null;
-        return response.body;
+        return _successBody(response);
       });
 
       var result = empresaFromJson(jsonData);
@@ -475,8 +481,8 @@ class CourierService {
     try {
       final response = await get(Uri.parse(
           "https://icourierfunctions2023.azurewebsites.net/api/empresa/$companyId?code=tmBga3gqhedXc6s-nogXXN-pT9c_0MI5ENsa96Hceu5fAzFuwupkVg=="));
+      final json = _successBody(response);
       optionsMap = null;
-      var json = response.body;
       await cache.write('empresa', json);
     } on Exception {
       return;
@@ -517,6 +523,9 @@ class CourierService {
 
   Future<Puntos> getPuntos() async {
     var sessionId = (await cache.load('sessionId', '')).toString();
+    if (sessionId.isEmpty) {
+      return Puntos.empty();
+    }
 
     await _validateSession();
 
@@ -600,7 +609,9 @@ class CourierService {
     //"https://icourierfunctions.azurewebsites.net/api/session?code=ZlU5duHfxMjRUctLShLI0cvvJWdvKnT79YBfGF8UgjPThX4Et6RKJA==");
     final json = jsonEncode(req);
     final response = await post(uri, body: json);
-    //var bodyStr = response.body;
+    if (response.statusCode >= 500) {
+      throw SessionCheckUnavailable(response.statusCode);
+    }
     final result = (response.statusCode >= 200 && response.statusCode < 300)
         ? loginResponseFromJson(response.body)
         : LoginResult(
@@ -701,7 +712,7 @@ class CourierService {
       final req = RecepcionRequest(empresaId: companyId, sessionId: sessionId);
       final json = jsonEncode(req);
       final response = await post(uri, body: json);
-      return response.body;
+      return _successBody(response);
     }, 60 * 5);
 
     final result = _decodePackageReceptions(jsonData);
@@ -883,9 +894,14 @@ class CourierService {
     var storedAccount =
         list.firstWhereOrNull((x) => x.userAccount == newAccount);
     if (storedAccount == null) return false;
-    var loginResult = await getLoginResult(
-        storedAccount.userAccount, storedAccount.password,
-        checkForNew: false);
+    final LoginResult loginResult;
+    try {
+      loginResult = await getLoginResult(
+          storedAccount.userAccount, storedAccount.password,
+          checkForNew: false);
+    } on SessionCheckUnavailable {
+      return false;
+    }
     if (loginResult.sessionId.isEmpty) return false;
     await saveLoggedOutState();
     await saveLoggedInState(
@@ -1365,4 +1381,15 @@ class CourierService {
       _destroyCache('sucursales'),
     ]);
   }
+}
+
+/// The login service failed, so it could not say whether the password is
+/// still valid. Callers keep the session instead of logging the user out.
+final class SessionCheckUnavailable implements Exception {
+  const SessionCheckUnavailable(this.statusCode);
+
+  final int statusCode;
+
+  @override
+  String toString() => 'SessionCheckUnavailable($statusCode)';
 }

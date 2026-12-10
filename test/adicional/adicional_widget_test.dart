@@ -75,6 +75,9 @@ void main() {
     GetIt.I.registerSingleton<event.Event<LogoutRequested>>(
       event.Event<LogoutRequested>(),
     );
+    GetIt.I.registerSingleton<event.Event<SessionExpired>>(
+      event.Event<SessionExpired>(),
+    );
     final router = AppRouter.create(
       config: config,
       session: session,
