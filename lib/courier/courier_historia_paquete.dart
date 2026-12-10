@@ -25,9 +25,7 @@ class HistoricoPaquetePage extends StatelessWidget {
       isAvailable: recepcion.disponible,
       progress: recepcion.progreso,
     );
-    final events = recepcion.paquetes
-        .expand((package) => package.historia)
-        .toList(growable: false);
+    final events = recepcion.timelineEvents.toList(growable: false);
     final needsInvoice =
         recepcion.estaRetenido && recepcion.fotoFacturaUrl.isEmpty;
 

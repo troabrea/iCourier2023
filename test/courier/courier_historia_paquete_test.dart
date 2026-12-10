@@ -62,6 +62,44 @@ void main() {
     expect(find.text('TRACK-1'), findsOneWidget);
   });
 
+  for (final (slug, repairTainoPackages) in [
+    ('taino', true),
+    ('taino', false),
+    ('bmcargo', false),
+  ]) {
+    testWidgets(
+      '$slug muestra ${repairTainoPackages ? 'el primer paquete' : 'todos los paquetes'} en la línea de tiempo',
+      (tester) async {
+        final reception = Recepcion.fromJson(
+          {
+            ..._package().toJson(),
+            'cantidadPaquetes': 2,
+            'paquetes': [
+              _packageHistory('0002', ['Despachado', 'Facturado']),
+              _packageHistory('0001', ['Despachado', 'Notificado']),
+            ],
+          },
+          repairTainoPackages: repairTainoPackages,
+        );
+        await tester.pumpWidget(brandTestApp(
+          config: loadTestBrand(slug),
+          child: HistoricoPaquetePage(recepcion: reception),
+        ));
+        await tester.pumpAndSettle();
+
+        expect(find.text('reception-1'), findsOneWidget);
+        expect(find.text('Facturado'), findsOneWidget);
+        expect(find.text('Despachado'),
+            findsNWidgets(repairTainoPackages ? 1 : 2));
+        expect(find.text('Notificado'),
+            repairTainoPackages ? findsNothing : findsOneWidget);
+        expect(reception.cantidadPaquetes, 2);
+        expect(reception.paquetes.map((package) => package.paqueteID),
+            ['0002', '0001']);
+      },
+    );
+  }
+
   testWidgets('ofrece adjuntar la factura cuando el paquete está retenido', (
     tester,
   ) async {
@@ -198,3 +236,16 @@ Recepcion _package({bool retained = false}) => Recepcion(
       progreso: 3,
       numeroRastreo: 'TRACK-1',
     );
+
+Map<String, Object> _packageHistory(String id, List<String> statuses) => {
+      'paqueteID': id,
+      'historia': [
+        for (var index = 0; index < statuses.length; index++)
+          {
+            'paqueteID': id,
+            'nombreEstatus': statuses[index],
+            'fecha': '2026.11.11',
+            'fechaHora': '2026-11-11T09:40:0$index.123',
+          },
+      ],
+    };

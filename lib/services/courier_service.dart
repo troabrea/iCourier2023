@@ -100,8 +100,14 @@ String calculadoraRequestToJson(List<CalculadoraRequest> data) =>
 LoginResult loginResponseFromJson(String str) =>
     LoginResult.fromJson(json.decode(str));
 
-List<Recepcion> recepcionFromJson(String str) =>
-    List<Recepcion>.from(json.decode(str).map((x) => Recepcion.fromJson(x)));
+List<Recepcion> recepcionFromJson(
+  String str, {
+  bool repairTainoPackages = false,
+}) =>
+    List<Recepcion>.from(json.decode(str).map(
+          (row) =>
+              Recepcion.fromJson(row, repairTainoPackages: repairTainoPackages),
+        ));
 
 LoginResult userProfileFromJson(String str) =>
     LoginResult.fromJson(json.decode(str));
@@ -622,6 +628,11 @@ class CourierService {
   String _receptionsCacheKey(String account) =>
       '$_legacyReceptionsCacheKey:${Uri.encodeComponent(account)}';
 
+  List<Recepcion> _decodePackageReceptions(String body) => recepcionFromJson(
+        body,
+        repairTainoPackages: appInfo.brandSlug == 'taino',
+      );
+
   Future<List<PreAlertaDto>> getPrealertas() async {
     var sessionId = (await cache.load('sessionId', '')).toString();
     if (sessionId.isEmpty) {
@@ -693,7 +704,7 @@ class CourierService {
       return response.body;
     }, 60 * 5);
 
-    var result = recepcionFromJson(jsonData);
+    final result = _decodePackageReceptions(jsonData);
     result.sort((a, b) {
       return b.fechaRecibido().compareTo(a.fechaRecibido());
     });
@@ -745,7 +756,7 @@ class CourierService {
         hasta: dateFormat.format(hasta));
     final json = jsonEncode(req);
     final response = await post(uri, body: json);
-    var result = recepcionFromJson(response.body);
+    final result = _decodePackageReceptions(response.body);
     result.sort((a, b) {
       return b.fechaRecibido().compareTo(a.fechaRecibido());
     });
