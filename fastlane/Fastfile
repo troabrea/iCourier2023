@@ -1,0 +1,191 @@
+require 'json'
+require 'tmpdir'
+
+# Uploads already-built release artifacts and submits them to both stores.
+#
+#   fastlane submit brands:fixocargo,bmcargo
+#   fastlane submit brands:fixocargo notes:"Texto" only:ios
+#
+# The IPA must be in build/ios/ipa/ and the AAB in build/releases/<brand>/<code>/.
+# Release notes go only to the languages each app already has, so no store
+# language is ever added by accident.
+
+ROOT = File.expand_path('..', __dir__)
+DEFAULT_NOTES = 'Mejoras de rendimiento y estabilidad'
+
+ASC_KEY_ID = ENV.fetch('ASC_KEY_ID', 'AFXC3CXS33')
+ASC_ISSUER_ID = ENV.fetch('ASC_ISSUER_ID', '69a6de70-7f29-47e3-e053-5b8c7c11a4d1')
+ASC_KEY_PATH = ENV.fetch('ASC_KEY_PATH', File.expand_path("~/AppCenter Distributions/AuthKey_#{ASC_KEY_ID}.p8"))
+PLAY_JSON_KEY = ENV.fetch('PLAY_JSON_KEY', File.expand_path('~/AppCenter Distributions/ai-insisghts-f9cd6724491a.json'))
+
+def brand_info(slug)
+  brand = JSON.parse(File.read(File.join(ROOT, 'whitelabel', "#{slug}.json")))
+  android = JSON.parse(File.read(File.join(ROOT, 'tools/android_releases.json'))).fetch(slug)
+  { slug: slug, name: brand.fetch('name'), bundle_id: brand.fetch('bundleId'),
+    package: android.fetch('applicationId') }
+end
+
+def ipa_plist_value(ipa, key)
+  Dir.mktmpdir do |dir|
+    plist = File.join(dir, 'Info.plist')
+    sh("unzip -p #{ipa.shellescape} 'Payload/*.app/Info.plist' > #{plist.shellescape}", log: false)
+    sh("plutil -extract #{key} raw -o - #{plist.shellescape}", log: false).strip
+  end
+end
+
+def find_ipa(bundle_id)
+  Dir[File.join(ROOT, 'build/ios/ipa/*.ipa')].find do |ipa|
+    ipa_plist_value(ipa, 'CFBundleIdentifier') == bundle_id
+  end || UI.user_error!("No IPA for #{bundle_id} in build/ios/ipa/")
+end
+
+def android_version_code
+  File.read(File.join(ROOT, 'android/release.properties'))[/^versionCode=(\d+)/, 1]
+end
+
+def pubspec_version_name
+  File.read(File.join(ROOT, 'pubspec.yaml'))[/^version:\s*([^+\s]+)/, 1]
+end
+
+# The builds list shows a build only after Apple finishes processing it, which
+# can take an hour. Build uploads show it as soon as the transfer ends.
+def uploaded_build?(app, version, build_number)
+  response = Spaceship::ConnectAPI.client.tunes_request_client.get(
+    "v1/apps/#{app.id}/buildUploads", { limit: 200 }
+  )
+  (response.body['data'] || []).any? do |upload|
+    attributes = upload['attributes']
+    attributes['cfBundleShortVersionString'] == version &&
+      attributes['cfBundleVersion'] == build_number &&
+      %w[PROCESSING COMPLETE].include?(attributes.dig('state', 'state'))
+  end
+end
+
+# altool can print a harmless ERROR line after "UPLOAD SUCCEEDED", and deliver
+# then reports a failed upload. App Store Connect is the source of truth.
+def wait_for_uploaded_build(app, version, build_number)
+  20.times do
+    return if uploaded_build?(app, version, build_number)
+
+    sleep(15)
+  end
+  UI.user_error!("Build #{version} (#{build_number}) never reached App Store Connect")
+end
+
+# deliver will not wait for processing when it is given a build number.
+def wait_for_processed_build(app, version, build_number)
+  deadline = Time.now + (90 * 60)
+  loop do
+    build = Spaceship::ConnectAPI::Build.all(app_id: app.id, version: version,
+                                             build_number: build_number).first
+    state = build&.processing_state
+    return if state == 'VALID'
+    UI.user_error!("Apple rejected build #{build_number}: #{state}") if %w[INVALID FAILED].include?(state)
+    UI.user_error!("Build #{build_number} still processing after 90 minutes") if Time.now > deadline
+
+    UI.message("Waiting for Apple to process #{version} (#{build_number}): #{state || 'PROCESSING'}")
+    sleep(60)
+  end
+end
+
+def submit_ios(brand, notes)
+  api_key = app_store_connect_api_key(key_id: ASC_KEY_ID, issuer_id: ASC_ISSUER_ID,
+                                      key_filepath: ASC_KEY_PATH)
+  Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: api_key)
+
+  ipa = find_ipa(brand[:bundle_id])
+  version = ipa_plist_value(ipa, 'CFBundleShortVersionString')
+  build_number = ipa_plist_value(ipa, 'CFBundleVersion')
+  app = Spaceship::ConnectAPI::App.find(brand[:bundle_id]) ||
+        UI.user_error!("#{brand[:bundle_id]} is not in App Store Connect")
+  live = app.get_app_store_versions(includes: 'appStoreVersionLocalizations').first
+  locales = (live&.app_store_version_localizations || []).map(&:locale)
+  locales = [app.primary_locale] if locales.empty?
+  UI.message("#{brand[:name]} iOS #{version} (#{build_number}) → #{locales.join(', ')}")
+
+  common = { api_key: api_key, app_identifier: brand[:bundle_id], app_version: version,
+             skip_screenshots: true, run_precheck_before_submit: false, force: true }
+
+  if uploaded_build?(app, version, build_number)
+    UI.message('Build already in App Store Connect; skipping upload')
+  else
+    begin
+      deliver(common.merge(ipa: ipa, skip_metadata: true, submit_for_review: false))
+    rescue StandardError => e
+      UI.important("deliver reported: #{e.message.lines.first&.strip}")
+    end
+    wait_for_uploaded_build(app, version, build_number)
+  end
+  wait_for_processed_build(app, version, build_number)
+
+  Dir.mktmpdir do |empty_metadata|
+    deliver(common.merge(
+      skip_binary_upload: true,
+      build_number: build_number,
+      metadata_path: empty_metadata,
+      release_notes: locales.to_h { |locale| [locale, notes] },
+      submit_for_review: true,
+      automatic_release: true,
+      submission_information: { add_id_info_uses_idfa: false }
+    ))
+  end
+end
+
+def submit_android(brand, notes)
+  code = android_version_code
+  aab = File.join(ROOT, "build/releases/#{brand[:slug]}/#{code}/#{brand[:slug]}-#{code}.aab")
+  UI.user_error!("No AAB at #{aab}") unless File.exist?(aab)
+
+  Supply.config = FastlaneCore::Configuration.create(
+    Supply::Options.available_options,
+    json_key: PLAY_JSON_KEY, package_name: brand[:package]
+  )
+  client = Supply::Client.make_from_config
+  client.begin_edit(package_name: brand[:package])
+  languages = client.listings.map(&:language)
+  client.abort_current_edit
+  UI.message("#{brand[:name]} Android #{code} → #{languages.join(', ')}")
+
+  Dir.mktmpdir do |metadata|
+    languages.each do |language|
+      dir = File.join(metadata, language, 'changelogs')
+      FileUtils.mkdir_p(dir)
+      File.write(File.join(dir, "#{code}.txt"), notes)
+    end
+    upload_to_play_store(
+      json_key: PLAY_JSON_KEY,
+      package_name: brand[:package],
+      aab: aab,
+      track: 'production',
+      release_status: 'completed',
+      version_name: "#{brand[:name]} (#{pubspec_version_name})",
+      metadata_path: metadata,
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+end
+
+desc 'Submit built artifacts: brands:a,b [notes:"..."] [only:ios|android]'
+lane :submit do |options|
+  brands = options.fetch(:brands).to_s.split(',').map(&:strip).reject(&:empty?)
+  notes = options.fetch(:notes, DEFAULT_NOTES)
+  platforms = options[:only] ? [options[:only].to_s] : %w[ios android]
+  failures = []
+
+  brands.each do |slug|
+    brand = brand_info(slug)
+    platforms.each do |platform|
+      begin
+        platform == 'ios' ? submit_ios(brand, notes) : submit_android(brand, notes)
+      rescue StandardError => e
+        failures << "#{slug} #{platform}: #{e.message.lines.first}"
+      end
+    end
+  end
+
+  UI.user_error!("Failed:\n#{failures.join}") unless failures.empty?
+  UI.success('All submitted') if failures.empty?
+end
