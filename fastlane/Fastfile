@@ -98,7 +98,8 @@ def submit_ios(brand, notes)
   build_number = ipa_plist_value(ipa, 'CFBundleVersion')
   app = Spaceship::ConnectAPI::App.find(brand[:bundle_id]) ||
         UI.user_error!("#{brand[:bundle_id]} is not in App Store Connect")
-  live = app.get_app_store_versions(includes: 'appStoreVersionLocalizations').first
+  live = app.get_app_store_versions(includes: 'appStoreVersionLocalizations')
+            .find { |v| v.platform == 'IOS' }
   locales = (live&.app_store_version_localizations || []).map(&:locale)
   locales = [app.primary_locale] if locales.empty?
   UI.message("#{brand[:name]} iOS #{version} (#{build_number}) → #{locales.join(', ')}")
