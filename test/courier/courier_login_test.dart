@@ -146,6 +146,35 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('says the service failed, not the password, on a login outage', (
+    tester,
+  ) async {
+    service.loginOutage = true;
+    _setPhoneViewport(tester);
+    await tester.pumpWidget(_loginApp(GetIt.I<BrandConfig>()));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('login-account-field')),
+      'bm123',
+    );
+    await tester.enterText(
+      find.byKey(const Key('login-password-field')),
+      'secret',
+    );
+    await tester.tap(find.byKey(const Key('login-submit-button')));
+    await tester.pump(service.loginDelay);
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      find.text(
+        'Ha ocurrido un error accediendo al servicio, favor intentar de nuevo',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('no coinciden'), findsNothing);
+  });
+
   testWidgets('validates required fields and toggles password visibility', (
     tester,
   ) async {
@@ -356,6 +385,7 @@ double _contrast(Color first, Color second) {
 
 class _LoginService extends CourierService {
   int loginRequests = 0;
+  bool loginOutage = false;
   String registerUrl = 'https://example.com/register';
   final loginDelay = const Duration(milliseconds: 600);
 
@@ -375,6 +405,9 @@ class _LoginService extends CourierService {
   }) async {
     loginRequests++;
     await Future<void>.delayed(loginDelay);
+    if (loginOutage) {
+      throw const SessionCheckUnavailable(500);
+    }
     return _invalidLogin();
   }
 }

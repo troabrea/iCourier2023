@@ -140,6 +140,11 @@ class CourierService {
       'https://icourierfunctions2023.azurewebsites.net/api/recepciones'
       '?code=O8L9ICL7ETpVKjLCYDS34-g6Sz6-2OMvH6D9_RJC6xIXAzFuEDs6Mw==';
 
+  static const loginAttempts = 3;
+
+  @visibleForTesting
+  static Duration loginRetryDelay = const Duration(milliseconds: 600);
+
   late String companyId;
   late AppInfo
       appInfo; // = "08811d51-77bb-4a5b-a908-7d887632307d"; // "ebb66ab7-db15-4267-9ef4-92abcb5273eb";//
@@ -608,7 +613,14 @@ class CourierService {
         "https://icourierfunctions2023.azurewebsites.net/api/session?code=sLPGA2x_ZUOHZjnBBse61KVSLZSsI81kZAiS_yLK0e32AzFuyWaLyg==");
     //"https://icourierfunctions.azurewebsites.net/api/session?code=ZlU5duHfxMjRUctLShLI0cvvJWdvKnT79YBfGF8UgjPThX4Et6RKJA==");
     final json = jsonEncode(req);
-    final response = await post(uri, body: json);
+    var response = await post(uri, body: json);
+    // The login service fails at random with 5xx. Retry before the user sees it.
+    for (var attempt = 1;
+        response.statusCode >= 500 && attempt < loginAttempts;
+        attempt++) {
+      await Future<void>.delayed(loginRetryDelay);
+      response = await post(uri, body: json);
+    }
     if (response.statusCode >= 500) {
       throw SessionCheckUnavailable(response.statusCode);
     }

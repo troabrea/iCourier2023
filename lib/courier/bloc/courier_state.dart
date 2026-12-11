@@ -33,12 +33,22 @@ class CourierIsLoggedState extends CourierState {
   List<Object> get props => [];
 }
 
+/// Why the last login attempt did not sign the user in.
+enum LoginFailure {
+  invalidCredentials('credenciales_invalidas'),
+  serviceUnavailable('servicio_no_disponible');
+
+  const LoginFailure(this.messageKey);
+
+  final String messageKey;
+}
+
 class CourierIsNotLoggedState extends CourierState {
-  final bool showError;
+  final LoginFailure? failure;
   final String registerUrl;
-  const CourierIsNotLoggedState(this.showError, this.registerUrl);
+  const CourierIsNotLoggedState(this.failure, this.registerUrl);
 
   @override
   // AppCenter.track
-  List<Object> get props => [showError];
+  List<Object?> get props => [failure];
 }

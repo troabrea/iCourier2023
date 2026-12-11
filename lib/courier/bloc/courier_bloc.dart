@@ -34,7 +34,7 @@ class CourierBloc extends Bloc<CourierEvent, CourierState> {
       ..subscribe(_onSessionExpired);
 
     on<SessionEndedEvent>((event, emit) {
-      emit(CourierIsNotLoggedState(false, _registerUrl));
+      emit(CourierIsNotLoggedState(null, _registerUrl));
     });
 
     on<CheckLoggedEvent>((event, emit) async {
@@ -48,7 +48,7 @@ class CourierBloc extends Bloc<CourierEvent, CourierState> {
       if (isLogged) {
         emit(const CourierIsLoggedState());
       } else {
-        emit(CourierIsNotLoggedState(false, _registerUrl));
+        emit(CourierIsNotLoggedState(null, _registerUrl));
       }
       loginChanged.broadcast(LoginChanged(isLogged, cuenta, nombre));
     });
@@ -62,7 +62,8 @@ class CourierBloc extends Bloc<CourierEvent, CourierState> {
         loginResult =
             await courierService.getLoginResult(event.usuario, event.clave);
       } on SessionCheckUnavailable {
-        emit(CourierIsNotLoggedState(true, _registerUrl));
+        emit(CourierIsNotLoggedState(
+            LoginFailure.serviceUnavailable, _registerUrl));
         return;
       }
       if (loginResult.sessionId.isNotEmpty) {
@@ -70,7 +71,7 @@ class CourierBloc extends Bloc<CourierEvent, CourierState> {
             .broadcast(LoginChanged(true, event.usuario, loginResult.nombre));
         emit(const CourierIsLoggedState());
       } else {
-        emit(CourierIsNotLoggedState(true, _registerUrl));
+        emit(CourierIsNotLoggedState(LoginFailure.invalidCredentials, _registerUrl));
       }
     });
 
@@ -118,7 +119,7 @@ class CourierBloc extends Bloc<CourierEvent, CourierState> {
       }
       await courierService.saveLoggedOutState();
       loginChanged.broadcast(LoginChanged(false, "", ""));
-      emit(CourierIsNotLoggedState(false, _registerUrl));
+      emit(CourierIsNotLoggedState(null, _registerUrl));
     });
   }
 

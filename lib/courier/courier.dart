@@ -71,7 +71,7 @@ class _CourierPageState extends State<CourierPage> {
               passwordFocus: _passwordFocus,
               obscurePassword: _obscurePassword,
               isSubmitting: submitting != null,
-              showError: loggedOut?.showError ?? false,
+              loginFailure: loggedOut?.failure,
               registerUrl:
                   loggedOut?.registerUrl ?? submitting?.registerUrl ?? '',
               onTogglePassword: () => setState(
@@ -145,7 +145,7 @@ class _LoginScreen extends StatelessWidget {
     required this.passwordFocus,
     required this.obscurePassword,
     required this.isSubmitting,
-    required this.showError,
+    required this.loginFailure,
     required this.registerUrl,
     required this.onTogglePassword,
     required this.onLogin,
@@ -161,7 +161,7 @@ class _LoginScreen extends StatelessWidget {
   final FocusNode passwordFocus;
   final bool obscurePassword;
   final bool isSubmitting;
-  final bool showError;
+  final LoginFailure? loginFailure;
   final String registerUrl;
   final VoidCallback onTogglePassword;
   final VoidCallback onLogin;
@@ -183,7 +183,7 @@ class _LoginScreen extends StatelessWidget {
               passwordFocus: passwordFocus,
               obscurePassword: obscurePassword,
               isSubmitting: isSubmitting,
-              showError: showError,
+              loginFailure: loginFailure,
               registerUrl: registerUrl,
               onTogglePassword: onTogglePassword,
               onLogin: onLogin,
@@ -387,7 +387,7 @@ class _LoginPanel extends StatelessWidget {
     required this.passwordFocus,
     required this.obscurePassword,
     required this.isSubmitting,
-    required this.showError,
+    required this.loginFailure,
     required this.registerUrl,
     required this.onTogglePassword,
     required this.onLogin,
@@ -402,7 +402,7 @@ class _LoginPanel extends StatelessWidget {
   final FocusNode passwordFocus;
   final bool obscurePassword;
   final bool isSubmitting;
-  final bool showError;
+  final LoginFailure? loginFailure;
   final String registerUrl;
   final VoidCallback onTogglePassword;
   final VoidCallback onLogin;
@@ -483,9 +483,9 @@ class _LoginPanel extends StatelessWidget {
                 ],
               ),
             ),
-            if (showError) ...[
+            if (loginFailure case final failure?) ...[
               const SizedBox(height: BrandSpace.sm),
-              _LoginError(message: 'credenciales_invalidas'.tr()),
+              _LoginError(message: failure.messageKey.tr()),
             ],
             Align(
               alignment: Alignment.centerRight,

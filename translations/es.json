@@ -63,6 +63,7 @@
   "crear_pre_alerta": "Crea Pre-Alerta",
   "crear_prealerta": "Crear\nPre-Alerta",
   "credenciales_invalidas": "El código de cliente o la contraseña no coinciden. Revísalos e intenta nuevamente.",
+  "servicio_no_disponible": "Ha ocurrido un error accediendo al servicio, favor intentar de nuevo",
   "desde": "Desde",
   "destino": "Destino",
   "dia_1": "lunes",

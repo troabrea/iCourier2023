@@ -38,6 +38,7 @@ void main() {
     GetIt.I.registerSingleton<AppInfo>(BmcargoAppInfo());
     GetIt.I.registerSingleton<BrandConfig>(loadTestBrand('bmcargo'));
     GetIt.I.registerSingleton<Event<SessionExpired>>(Event<SessionExpired>());
+    CourierService.loginRetryDelay = Duration.zero;
   });
 
   tearDown(() => GetIt.I.reset());
@@ -88,6 +89,48 @@ void main() {
     expect(await cache.load('sessionId', ''), 'session-1');
   });
 
+  test('a login that fails once with 500 is retried and succeeds', () async {
+    var requests = 0;
+    final result = await http.runWithClient(
+        () => CourierService().getLoginResult('BM-001', 'secret',
+            checkForNew: false),
+        () => MockClient((_) async => ++requests == 1
+            ? http.Response('', 500)
+            : http.Response(jsonEncode(_loginJson), 200)));
+
+    expect(result.sessionId, 'session-2');
+    expect(requests, 2);
+  });
+
+  test('a login stops after 3 failed attempts', () async {
+    var requests = 0;
+    await http.runWithClient(() async {
+      await expectLater(
+        CourierService().getLoginResult('BM-001', 'secret'),
+        throwsA(isA<SessionCheckUnavailable>()),
+      );
+    },
+        () => MockClient((_) async {
+              requests++;
+              return http.Response('', 500);
+            }));
+
+    expect(requests, CourierService.loginAttempts);
+  });
+
+  test('a rejected password is not retried', () async {
+    var requests = 0;
+    final result = await http.runWithClient(
+        () => CourierService().getLoginResult('BM-001', 'wrong'),
+        () => MockClient((_) async {
+              requests++;
+              return http.Response(jsonEncode(_rejectedLoginJson), 200);
+            }));
+
+    expect(result.sessionId, isEmpty);
+    expect(requests, 1);
+  });
+
   test('points are empty without a session, with no login attempt', () async {
     var requests = 0;
     await http.runWithClient(() async {
@@ -105,4 +148,22 @@ void main() {
 final _empresaJson = {
   ...Empresa.empty().toJson(),
   'registroID': 'company-1',
+};
+
+const _loginJson = {
+  'sessionId': 'session-2',
+  'nombre': 'Cliente',
+  'email': '',
+  'telefono': '',
+  'sucursal': 'SDQ',
+  'fotoPerfilUrl': '',
+};
+
+const _rejectedLoginJson = {
+  'sessionId': '',
+  'nombre': '',
+  'email': '',
+  'telefono': '',
+  'sucursal': '',
+  'fotoPerfilUrl': '',
 };

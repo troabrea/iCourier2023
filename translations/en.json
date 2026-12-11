@@ -65,6 +65,7 @@
   "crear_pre_alerta": "Create Pre-Alert",
   "crear_prealerta": "Create\nPre-Alert",
   "credenciales_invalidas": "The customer account or password does not match. Review them and try again.",
+  "servicio_no_disponible": "An error occurred while reaching the service. Please try again.",
   "desde": "From",
   "destino": "Destination",
   "dia_1": "Monday",
