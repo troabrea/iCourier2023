@@ -315,5 +315,6 @@
   "asistente_reiniciar": "Start over",
   "asistente_reiniciar_detalle": "This conversation is deleted. It cannot be recovered.",
   "asistente_reiniciar_accion": "Delete",
-  "volver_al_login": "Back to login"
+  "volver_al_login": "Back to login",
+  "total_de_paquetes": "Total packages"
 }

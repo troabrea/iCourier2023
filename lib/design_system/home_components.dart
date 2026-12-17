@@ -115,12 +115,13 @@ class HomeStatusCard extends StatelessWidget {
     required bool withActions,
     double bannerHeight = 0,
   }) {
-    const padding = 18 * 2;
-    const headline = 52 + BrandSpace.md;
-    const tile = 1 + 12 * 2 + 40;
-    // Three pills do not fit one line on a phone, so they wrap. Budgeting for
-    // a single row would under-reserve and push the banner off the fold.
-    const actionsRow = 44 * 2 + BrandSpace.xs + 12;
+    const padding = 10 + 12;
+    const headline = 48 + 4;
+    const tile = 66;
+    // The tinted block adds its taller row and the buttons. Three buttons wrap
+    // to two lines on a phone; budgeting for one line would under-reserve and
+    // push the banner off the fold.
+    const actionsRow = 3 + 44 * 2 + 7 + 11 + 2;
     return bannerHeight +
         padding +
         headline +
@@ -150,7 +151,9 @@ class HomeStatusCard extends StatelessWidget {
             children: [
               if (banner != null) banner!,
               Padding(
-                padding: const EdgeInsets.all(18),
+                padding: total == 0
+                    ? const EdgeInsets.all(18)
+                    : const EdgeInsets.fromLTRB(13, 10, 12, 12),
                 child: total == 0
                     ? _Empty(
                         onShowAddress: onShowAddress,
@@ -162,13 +165,12 @@ class HomeStatusCard extends StatelessWidget {
                         children: [
                           _Headline(
                             count: total,
-                            glyph: BrandIcons.receptions,
                             onOpenAll: onOpenAll,
                             onRefresh: onRefresh,
                             refreshing: refreshing,
                           ),
-                          const SizedBox(height: BrandSpace.md),
-                          for (final group in groups) _StageTile(group: group),
+                          const SizedBox(height: 4),
+                          _StateTree(groups: groups),
                         ],
                       ),
               ),
@@ -180,18 +182,16 @@ class HomeStatusCard extends StatelessWidget {
   }
 }
 
-/// Big count plus the package mark.
+/// "Total de paquetes" with its count, read as the parent of every state.
 class _Headline extends StatelessWidget {
   const _Headline({
     required this.count,
-    this.glyph,
     this.onOpenAll,
     this.onRefresh,
     this.refreshing = false,
   });
 
   final int count;
-  final String? glyph;
   final VoidCallback? onOpenAll;
   final VoidCallback? onRefresh;
   final bool refreshing;
@@ -200,77 +200,200 @@ class _Headline extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.brand;
     final packageLabel = 'paquetes_contados'.plural(count);
-    final countText = Text.rich(
-      TextSpan(
-        text: '$count',
-        style: tokens.head(34, height: 1),
-        children: [
-          TextSpan(
-            text: ' $packageLabel',
-            style: tokens.body(
-              15,
-              weight: FontWeight.w600,
-              color: tokens.textMuted,
-            ),
+    final summary = Row(
+      children: [
+        BrandGlyph(BrandIcons.receptions, size: 24, color: tokens.text),
+        const SizedBox(width: 9),
+        Flexible(
+          child: Text(
+            'total_de_paquetes'.tr(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: tokens.body(16, weight: FontWeight.w700),
           ),
+        ),
+        const SizedBox(width: 9),
+        Container(
+          constraints: const BoxConstraints(minWidth: 28),
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          decoration: BoxDecoration(
+            color: tokens.surfaceAlt,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text(
+            '$count',
+            textAlign: TextAlign.center,
+            style: tokens.body(17, weight: FontWeight.w800),
+          ),
+        ),
+        if (onOpenAll != null) ...[
+          const SizedBox(width: 2),
+          BrandChevron(color: tokens.readableMuted(tokens.surface)),
         ],
-      ),
+      ],
     );
-    final countSummary = onOpenAll == null
-        ? countText
-        : Semantics(
-            button: true,
-            label: '$count $packageLabel, ${'recepciones'.tr()}',
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                onTap: onOpenAll,
-                borderRadius: BorderRadius.circular(tokens.radiusSm),
-                child: SizedBox(
-                  height: 52,
-                  child: Row(
-                    children: [
-                      Flexible(child: countText),
-                      const SizedBox(width: BrandSpace.xxs),
-                      BrandChevron(
-                        size: 18,
-                        color: tokens.accessibleForeground(
-                          tokens.surface,
-                          preferred: tokens.primary,
-                          minimumContrast: 3,
-                        ),
-                      ),
-                    ],
+    return Row(
+      children: [
+        Expanded(
+          child: onOpenAll == null
+              ? summary
+              : Semantics(
+                  button: true,
+                  label: '$count $packageLabel, ${'recepciones'.tr()}',
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      onTap: onOpenAll,
+                      borderRadius: BorderRadius.circular(tokens.radiusSm),
+                      child: SizedBox(height: 48, child: summary),
+                    ),
                   ),
                 ),
-              ),
-            ),
-          );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(child: countSummary),
+        ),
         if (onRefresh != null)
           _RefreshAction(onTap: onRefresh!, busy: refreshing),
-        if (glyph != null) ...[
-          const SizedBox(width: BrandSpace.xxs),
-          BrandGlyphTile(
-            asset: glyph!,
-            size: 52,
-            glyphSize: 24,
-            shape: BoxShape.circle,
-          ),
-        ],
       ],
     );
   }
 }
 
+/// Every state hangs from the total on one branch line, so the eye reads the
+/// headline as their sum rather than as a count of its own.
+class _StateTree extends StatelessWidget {
+  const _StateTree({required this.groups});
+
+  final List<HomeStageGroup> groups;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.brand;
+    return Padding(
+      padding: const EdgeInsets.only(left: 13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var index = 0; index < groups.length; index++)
+            _Branch(
+              color: tokens.border,
+              joint: groups[index].stage == PackageStage.disponible ? 36 : 33,
+              last: index == groups.length - 1,
+              child: _StageTile(
+                group: groups[index],
+                divided: index > 0 &&
+                    groups[index - 1].stage != PackageStage.disponible,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One limb of the tree: the trunk on the left and an elbow into [child].
+class _Branch extends StatelessWidget {
+  const _Branch({
+    required this.child,
+    required this.color,
+    required this.joint,
+    this.last = false,
+  });
+
+  final Widget child;
+  final Color color;
+
+  /// Height at which the elbow meets the row, the centre of its count.
+  final double joint;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        painter: _BranchPainter(color: color, joint: joint, last: last),
+        child: Padding(padding: const EdgeInsets.only(left: 18), child: child),
+      );
+}
+
+class _BranchPainter extends CustomPainter {
+  const _BranchPainter({
+    required this.color,
+    required this.joint,
+    required this.last,
+  });
+
+  final Color color;
+  final double joint;
+  final bool last;
+
+  static const _x = 0.75;
+  static const _radius = 10.0;
+  static const _reach = 16.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke;
+    final path = Path()
+      ..moveTo(_x, 0)
+      ..lineTo(_x, joint - _radius)
+      ..quadraticBezierTo(_x, joint, _x + _radius, joint)
+      ..lineTo(_reach, joint);
+    if (!last) {
+      path
+        ..moveTo(_x, joint - _radius)
+        ..lineTo(_x, size.height);
+    }
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_BranchPainter old) =>
+      old.color != color || old.joint != joint || old.last != last;
+}
+
+/// Count on the left of every row, so all quantities line up in one column.
+class _Count extends StatelessWidget {
+  const _Count({
+    required this.count,
+    required this.background,
+    required this.foreground,
+    this.size = 37,
+    this.fontSize = 21,
+  });
+
+  final int count;
+  final Color background;
+  final Color foreground;
+  final double size;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        constraints: BoxConstraints(minWidth: size, minHeight: size),
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Text(
+          '$count',
+          style: context.brand.body(
+            fontSize,
+            weight: FontWeight.w800,
+            color: foreground,
+            height: 1,
+          ),
+        ),
+      );
+}
+
 /// Held packages, hung under the state they belong to.
 ///
-/// Indented and smaller than its parent so it reads as a condition of that
-/// state rather than another step of the journey, and in the warning colour
-/// because it is the one row waiting on the customer.
+/// A twig off its parent row rather than a limb of the tree: being held is a
+/// condition on top of where the package is, and its count is part of the
+/// parent's. In the warning colour because it is the row waiting on the
+/// customer.
 class _RetainedSubTile extends StatelessWidget {
   const _RetainedSubTile({required this.group});
 
@@ -279,71 +402,72 @@ class _RetainedSubTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.brand;
-    final warningColors = tokens.softAccentPair(
+    final wash = tokens.softAccentPair(
       tokens.warning,
       opacity: 0.16,
       minimumContrast: 4.5,
     );
-    return Semantics(
-      button: true,
-      child: InkWell(
-        onTap: group.onOpen,
-        child: Padding(
-          // Cleared past the parent mark so the indent is unmistakable.
-          padding: const EdgeInsets.only(
-            left: 38 + BrandSpace.sm,
-            bottom: 12,
-          ),
-          child: Row(
-            children: [
-              BrandGlyphTile(
-                asset: BrandIcons.missingInvoice,
-                accent: tokens.warning,
-                size: 30,
-                glyphSize: 16,
-              ),
-              const SizedBox(width: BrandSpace.xs),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'sin_factura'.tr(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tokens.body(
-                        13,
-                        weight: FontWeight.w700,
-                        color: tokens.warning,
-                      ),
+    final label = tokens.accessibleForeground(
+      tokens.surface,
+      preferred: tokens.warning,
+    );
+    return Padding(
+      // Lines the twig up under the centre of the parent's count.
+      padding: const EdgeInsets.only(left: 29),
+      child: _Branch(
+        color: tokens.border,
+        joint: 26,
+        last: true,
+        child: Semantics(
+          button: true,
+          child: InkWell(
+            onTap: group.onOpen,
+            borderRadius: BorderRadius.circular(13),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
+              child: Row(
+                children: [
+                  _Count(
+                    count: group.count,
+                    background: wash.background,
+                    foreground: wash.foreground,
+                    size: 34,
+                    fontSize: 18,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'sin_factura'.tr(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tokens.body(
+                            14,
+                            weight: FontWeight.w700,
+                            color: label,
+                          ),
+                        ),
+                        if (group.contents.trim().isNotEmpty)
+                          Text(
+                            group.contents,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: tokens.body(
+                              11.5,
+                              color: tokens.readableMuted(tokens.surface),
+                            ),
+                          ),
+                      ],
                     ),
-                    if (group.contents.trim().isNotEmpty) ...[
-                      const SizedBox(height: 1),
-                      Text(
-                        group.contents,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: tokens.body(11, color: tokens.textMuted),
-                      ),
-                    ],
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 4),
+                  BrandChevron(color: label),
+                ],
               ),
-              const SizedBox(width: BrandSpace.xs),
-              BrandPill(
-                label: '${group.count}',
-                background: warningColors.background,
-                foreground: warningColors.foreground,
-                fontSize: 16,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 5,
-                ),
-              ),
-              const SizedBox(width: BrandSpace.xxs),
-              BrandChevron(size: 14, color: tokens.warning),
-            ],
+            ),
           ),
         ),
       ),
@@ -397,9 +521,12 @@ class _RefreshAction extends StatelessWidget {
 
 /// One state of the journey, with what it holds and what can be done about it.
 class _StageTile extends StatelessWidget {
-  const _StageTile({required this.group});
+  const _StageTile({required this.group, this.divided = false});
 
   final HomeStageGroup group;
+
+  /// Draws a hairline above the row, between two plain rows.
+  final bool divided;
 
   static const _glyphs = <PackageStage, String>{
     PackageStage.origen: BrandIcons.received,
@@ -409,132 +536,238 @@ class _StageTile extends StatelessWidget {
     PackageStage.entregado: BrandIcons.receptions,
   };
 
-  bool get _actionable =>
-      group.onPickup != null || group.onDelivery != null || group.onPay != null;
+  /// The colour that fills the block the customer can act on.
+  ///
+  /// A near-black primary turns into grey when washed, so a brand that pairs
+  /// it with a bright secondary lends that one instead.
+  static Color readyAccent(BrandTokens tokens) =>
+      tokens.primary.computeLuminance() < 0.03 &&
+              tokens.secondary.computeLuminance() > 0.2
+          ? tokens.secondary
+          : tokens.primary;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.brand;
-    // The state the customer can act on leads in the brand colour; the rest
-    // read as progress, not as prompts.
-    final accent =
-        group.stage == PackageStage.disponible ? tokens.primary : tokens.text;
-    final countColors = tokens.softAccentPair(
-      accent,
-      opacity: 0.14,
-      minimumContrast: 4.5,
-    );
+    final ready = group.stage == PackageStage.disponible;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Leads the tile rather than closing it, so the last state does not
-        // leave a rule hanging against the edge of the card.
-        Divider(height: 1, color: tokens.border),
-        Semantics(
-          button: true,
-          child: InkWell(
-            onTap: group.onOpen,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Row(
-                children: [
-                  BrandGlyphTile(
-                    asset: group.stage == null
-                        ? BrandIcons.available
-                        : _glyphs[group.stage] ?? BrandIcons.receptions,
-                    accent: accent == tokens.text ? tokens.textMuted : accent,
-                  ),
-                  const SizedBox(width: BrandSpace.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          (group.stage == null
-                                  ? 'retiro_notificado_titulo'
-                                  : group.stage!.labelKey)
-                              .tr(),
-                          style: tokens.body(
-                            14,
-                            weight: FontWeight.w700,
-                            color: accent,
-                          ),
-                        ),
-                        if (group.contents.trim().isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            group.contents,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: tokens.body(12, color: tokens.textMuted),
-                          ),
-                        ],
-                      ],
+        if (ready) _readyBlock(context) else _row(context),
+        if (group.retained != null) _RetainedSubTile(group: group.retained!),
+      ],
+    );
+  }
+
+  Widget _row(BuildContext context) {
+    final tokens = context.brand;
+    final muted = tokens.readableMuted(tokens.surface);
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: group.onOpen,
+        borderRadius: BorderRadius.circular(13),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 66),
+          padding: const EdgeInsets.fromLTRB(11, 10, 9, 10),
+          decoration: divided
+              ? BoxDecoration(
+                  border: Border(top: BorderSide(color: tokens.border)),
+                )
+              : null,
+          child: Row(
+            children: [
+              _Count(
+                count: group.count,
+                background: tokens.surfaceAlt,
+                foreground: tokens.text,
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: _copy(context, color: tokens.text, muted: muted)),
+              const SizedBox(width: 8),
+              BrandGlyph(_glyph, size: 22, color: muted),
+              const SizedBox(width: 4),
+              BrandChevron(color: muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The one state the customer can act on: tinted with the brand, its count
+  /// filled, and its actions inside the same block.
+  Widget _readyBlock(BuildContext context) {
+    final tokens = context.brand;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final accent = readyAccent(tokens);
+    final wash = tokens.softAccentPair(
+      accent,
+      opacity: dark ? 0.16 : (accent == tokens.secondary ? 0.21 : 0.10),
+      minimumContrast: 4.5,
+    );
+    final edge = Color.alphaBlend(
+      accent.withValues(alpha: dark ? 0.38 : 0.31),
+      tokens.surface,
+    );
+    final label = wash.foreground;
+    final actions = _actions();
+    return Container(
+      decoration: BoxDecoration(
+        color: wash.background,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: edge),
+      ),
+      padding: const EdgeInsets.only(bottom: 11),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            child: InkWell(
+              onTap: group.onOpen,
+              borderRadius: BorderRadius.circular(17),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(11, 13, 9, 10),
+                child: Row(
+                  children: [
+                    _Count(
+                      count: group.count,
+                      background: accent,
+                      foreground: tokens.onAccent(accent),
+                      size: 41,
+                      fontSize: 25,
                     ),
-                  ),
-                  const SizedBox(width: BrandSpace.xs),
-                  // The count rides beside the disclosure so the eye picks up
-                  // every quantity in one vertical sweep.
-                  BrandPill(
-                    label: '${group.count}',
-                    background: countColors.background,
-                    foreground: countColors.foreground,
-                    fontSize: 16,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 5,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _copy(
+                        context,
+                        color: label,
+                        muted: tokens.readableMuted(wash.background),
+                        titleSize: 19,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: BrandSpace.xxs),
-                  const BrandChevron(),
-                ],
+                    const SizedBox(width: 8),
+                    BrandGlyph(_glyph, size: 25, color: label),
+                    const SizedBox(width: 4),
+                    BrandChevron(color: label),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        if (group.retained != null) _RetainedSubTile(group: group.retained!),
-        if (_actionable) ...[
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Wrap(
-              spacing: BrandSpace.xs,
-              runSpacing: BrandSpace.xs,
-              children: [
-                if (group.onPickup != null)
-                  BrandPrimaryButton(
-                    label: 'notificar_retiro'.tr(),
-                    expand: false,
-                    pill: true,
-                    fontSize: 12,
-                    verticalPadding: 9,
-                    onPressed: group.onPickup,
-                  ),
-                if (group.onPay != null)
-                  BrandOutlineButton(
-                    label: 'pago_en_linea'.tr(),
-                    expand: false,
-                    pill: true,
-                    fontSize: 12,
-                    verticalPadding: 9,
-                    onPressed: group.onPay,
-                  ),
-                if (group.onDelivery != null)
-                  BrandOutlineButton(
-                    label: 'domicilio'.tr(),
-                    expand: false,
-                    pill: true,
-                    fontSize: 12,
-                    verticalPadding: 9,
-                    onPressed: group.onDelivery,
-                  ),
-              ],
+          if (actions.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 11),
+              child: _ActionRow(actions: actions),
             ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _actions() => [
+        if (group.onPickup != null)
+          BrandPrimaryButton(
+            label: 'notificar_retiro'.tr(),
+            pill: true,
+            fontSize: 12.5,
+            verticalPadding: 12,
+            onPressed: group.onPickup,
+          ),
+        if (group.onPay != null)
+          BrandOutlineButton(
+            label: 'pago_en_linea'.tr(),
+            pill: true,
+            fontSize: 12.5,
+            verticalPadding: 12,
+            onPressed: group.onPay,
+          ),
+        if (group.onDelivery != null)
+          BrandOutlineButton(
+            label: 'domicilio'.tr(),
+            pill: true,
+            fontSize: 12.5,
+            verticalPadding: 12,
+            onPressed: group.onDelivery,
+          ),
+      ];
+
+  String get _glyph => group.stage == null
+      ? BrandIcons.available
+      : _glyphs[group.stage] ?? BrandIcons.receptions;
+
+  Widget _copy(
+    BuildContext context, {
+    required Color color,
+    required Color muted,
+    double titleSize = 15.5,
+  }) {
+    final tokens = context.brand;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          (group.stage == null
+                  ? 'retiro_notificado_titulo'
+                  : group.stage!.labelKey)
+              .tr(),
+          style: tokens.body(
+            titleSize,
+            weight: titleSize > 16 ? FontWeight.w800 : FontWeight.w700,
+            color: color,
+          ),
+        ),
+        if (group.contents.trim().isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            group.contents,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: tokens.body(11.5, color: muted, height: 1.35),
           ),
         ],
       ],
     );
   }
+}
+
+/// Equal-width actions; a third one drops to its own line when a phone is too
+/// narrow to fit all three labels side by side.
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({required this.actions});
+
+  final List<Widget> actions;
+
+  static const _gap = 7.0;
+  static const _minWidth = 104.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final perRow = actions.length > 2 &&
+                  (constraints.maxWidth - _gap * 2) / 3 < _minWidth
+              ? 2
+              : actions.length;
+          return Column(
+            children: [
+              for (var start = 0; start < actions.length; start += perRow) ...[
+                if (start > 0) const SizedBox(height: _gap),
+                Row(
+                  children: [
+                    for (var index = start;
+                        index < start + perRow && index < actions.length;
+                        index++) ...[
+                      if (index > start) const SizedBox(width: _gap),
+                      Expanded(child: actions[index]),
+                    ],
+                  ],
+                ),
+              ],
+            ],
+          );
+        },
+      );
 }
 
 /// Nothing pending: the moment to invite a first order instead of a zero.

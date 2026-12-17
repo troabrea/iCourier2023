@@ -317,5 +317,6 @@
   "asistente_reiniciar": "Empezar de nuevo",
   "asistente_reiniciar_detalle": "Se borra esta conversación. No se puede recuperar.",
   "asistente_reiniciar_accion": "Borrar",
-  "volver_al_login": "Volver al login"
+  "volver_al_login": "Volver al login",
+  "total_de_paquetes": "Total de paquetes"
 }
