@@ -243,5 +243,33 @@
     "isAvailable": false,
     "progress": 0,
     "expected": "origen"
+  },
+  {
+    "name": "customs evaluation hold",
+    "status": "Retenido para Evaluacion",
+    "isAvailable": false,
+    "progress": 1,
+    "expected": "ruta"
+  },
+  {
+    "name": "customs evaluation hold accents",
+    "status": "RETENIDO PARA EVALUACIÓN",
+    "isAvailable": false,
+    "progress": 1,
+    "expected": "ruta"
+  },
+  {
+    "name": "customs plural hold",
+    "status": "Retenido por Aduanas para Evaluacion",
+    "isAvailable": false,
+    "progress": 1,
+    "expected": "ruta"
+  },
+  {
+    "name": "airline delay",
+    "status": "Retraso Aerolínea | MIA - RD",
+    "isAvailable": false,
+    "progress": 1,
+    "expected": "ruta"
   }
 ]

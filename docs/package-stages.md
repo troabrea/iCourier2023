@@ -8,6 +8,8 @@ condición adicional, no una quinta etapa del recorrido.
 
 - Recibido para procesar y Listo para embarcación: Origen.
 - Embarcado y Aduana: En tránsito, incluso si el backend envía progreso 3.
+- Retenido para Evaluación, Retenido por Aduanas y Retraso Aerolínea: En
+  tránsito. Ocurren después de salir de origen; no devuelven el paquete.
 - En tránsito a sucursal y Recibido en sucursal: En distribución.
 - Disponible requiere `disponible=true`; el texto o progreso 4 sin esa bandera
   se presenta como En distribución. Entregado al cliente conserva prioridad.

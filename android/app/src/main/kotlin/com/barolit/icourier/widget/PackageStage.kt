@@ -12,7 +12,7 @@ internal enum class RemotePackageStage(val key: String) {
 internal object PackageStatusMapper {
     private val deliveredTerms = setOf("ENTREGADO AL CLIENTE", "ENTREGADO", "DELIVERED", "BILLED COUNTER", "FACTURADO COUNTER")
     private val destinationTerms = setOf("TRANSFERIDO", "EMPACADO", "TRANSITO A SUCURSAL", "TRANSITO HACIA SUCURSAL", "IN TRANSIT TO BRANCH", "RECIBIDO EN SUCURSAL", "RECIBIDO SUCURSAL", "RECEIVED AT BRANCH", "DISTRIBUCION", "RECIBIDO AILA", "ALMACEN", "WAREHOUSE", "DISTRIBUTION CENTER", "PACKED", "OUTGOING TRANSFER", "DESTINO")
-    private val routeTerms = setOf("EMBARCADO", "SHIPMENT SENT", "IN TRANSIT", "EN RUTA", "EN TRANSITO", "TRANSITO", "ADUANA", "CUSTOM", "CUSTOMS")
+    private val routeTerms = setOf("EMBARCADO", "SHIPMENT SENT", "IN TRANSIT", "EN RUTA", "EN TRANSITO", "TRANSITO", "ADUANA", "ADUANAS", "RETENIDO PARA EVALUACION", "RETRASO AEROLINEA", "CUSTOM", "CUSTOMS")
     private val originTerms = setOf("RECIBIDO PARA PROCESAR", "LISTO PARA EMBARCACION", "RECIBIDO EN ORIGEN", "RECIBIDO MIAMI", "ORIGIN", "RECEIVED", "ENTREGADO LINEA AEREA")
 
     fun map(status: String, isAvailable: Boolean, progress: Int): RemotePackageStage {

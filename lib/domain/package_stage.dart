@@ -58,6 +58,11 @@ abstract final class PackageStatusMapper {
     'EN TRANSITO',
     'TRANSITO',
     'ADUANA',
+    'ADUANAS',
+    // Events after the package leaves origin. Unlisted, they fall back to
+    // progress, which can be 0/1 and would move the package back to origin.
+    'RETENIDO PARA EVALUACION',
+    'RETRASO AEROLINEA',
     'CUSTOM',
     'CUSTOMS',
   };

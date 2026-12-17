@@ -12,7 +12,7 @@ enum RemotePackageStage: String {
 enum PackageStatusMapper {
   private static let deliveredTerms: Set<String> = ["ENTREGADO AL CLIENTE", "ENTREGADO", "DELIVERED", "BILLED COUNTER", "FACTURADO COUNTER"]
   private static let destinationTerms: Set<String> = ["TRANSFERIDO", "EMPACADO", "TRANSITO A SUCURSAL", "TRANSITO HACIA SUCURSAL", "IN TRANSIT TO BRANCH", "RECIBIDO EN SUCURSAL", "RECIBIDO SUCURSAL", "RECEIVED AT BRANCH", "DISTRIBUCION", "RECIBIDO AILA", "ALMACEN", "WAREHOUSE", "DISTRIBUTION CENTER", "PACKED", "OUTGOING TRANSFER", "DESTINO"]
-  private static let routeTerms: Set<String> = ["EMBARCADO", "SHIPMENT SENT", "IN TRANSIT", "EN RUTA", "EN TRANSITO", "TRANSITO", "ADUANA", "CUSTOM", "CUSTOMS"]
+  private static let routeTerms: Set<String> = ["EMBARCADO", "SHIPMENT SENT", "IN TRANSIT", "EN RUTA", "EN TRANSITO", "TRANSITO", "ADUANA", "ADUANAS", "RETENIDO PARA EVALUACION", "RETRASO AEROLINEA", "CUSTOM", "CUSTOMS"]
   private static let originTerms: Set<String> = ["RECIBIDO PARA PROCESAR", "LISTO PARA EMBARCACION", "RECIBIDO EN ORIGEN", "RECIBIDO MIAMI", "ORIGIN", "RECEIVED", "ENTREGADO LINEA AEREA"]
 
   static func map(status: String, isAvailable: Bool, progress: Int) -> RemotePackageStage {
