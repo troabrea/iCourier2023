@@ -1,10 +1,12 @@
 require 'json'
+require 'digest'
 require 'tmpdir'
 
 # Uploads already-built release artifacts and submits them to both stores.
 #
 #   fastlane submit brands:fixocargo,bmcargo
 #   fastlane submit brands:fixocargo notes:"Texto" only:ios
+#   fastlane beta brands:taino,tupaq,fixocargo
 #
 # The IPA must be in build/ios/ipa/ and the AAB in build/releases/<brand>/<code>/.
 # Release notes go only to the languages each app already has, so no store
@@ -12,6 +14,7 @@ require 'tmpdir'
 
 ROOT = File.expand_path('..', __dir__)
 DEFAULT_NOTES = 'Mejoras de rendimiento y estabilidad'
+BETA_NOTES = '- Mejoras de rendimiento, diseño y estabilidad'
 
 ASC_KEY_ID = ENV.fetch('ASC_KEY_ID', 'AFXC3CXS33')
 ASC_ISSUER_ID = ENV.fetch('ASC_ISSUER_ID', '69a6de70-7f29-47e3-e053-5b8c7c11a4d1')
@@ -79,13 +82,74 @@ def wait_for_processed_build(app, version, build_number)
     build = Spaceship::ConnectAPI::Build.all(app_id: app.id, version: version,
                                              build_number: build_number).first
     state = build&.processing_state
-    return if state == 'VALID'
+    return build if state == 'VALID'
     UI.user_error!("Apple rejected build #{build_number}: #{state}") if %w[INVALID FAILED].include?(state)
     UI.user_error!("Build #{build_number} still processing after 90 minutes") if Time.now > deadline
 
     UI.message("Waiting for Apple to process #{version} (#{build_number}): #{state || 'PROCESSING'}")
     sleep(60)
   end
+end
+
+def verified_beta_artifact(path, expected, digest_key)
+  receipt = path.sub(/\.[^.]+\z/, '.json')
+  UI.user_error!("Missing beta artifact or verification receipt: #{path}") unless File.file?(path) && File.file?(receipt)
+  manifest = JSON.parse(File.read(receipt))
+  matches = expected.all? { |key, value| manifest[key].to_s == value.to_s }
+  digest = Digest::SHA256.file(path).hexdigest
+  unless matches && manifest[digest_key] == digest
+    UI.user_error!("Beta verification receipt does not match #{path}")
+  end
+  digest
+end
+
+def submit_testflight(brand, notes)
+  version = pubspec_version_name
+  ios_root = File.join(ROOT, 'build/releases', brand[:slug], 'ios', version)
+  ipas = Dir[File.join(ios_root, '*', "#{brand[:slug]}-#{version}-*.ipa")]
+  UI.user_error!("Expected one verified IPA under #{ios_root}") unless ipas.one?
+  ipa = ipas.first
+  build_number = File.basename(File.dirname(ipa))
+  verified_beta_artifact(ipa, { 'bundleId' => brand[:bundle_id], 'version' => version,
+                                'build' => build_number }, 'sha256')
+  actual = %w[CFBundleIdentifier CFBundleShortVersionString CFBundleVersion].map { |key| ipa_plist_value(ipa, key) }
+  UI.user_error!("Unexpected bundle/version/build in #{ipa}") unless actual == [brand[:bundle_id], version, build_number]
+
+  api_key = app_store_connect_api_key(key_id: ASC_KEY_ID, issuer_id: ASC_ISSUER_ID,
+                                      key_filepath: ASC_KEY_PATH)
+  Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: api_key)
+  app = Spaceship::ConnectAPI::App.find(brand[:bundle_id]) ||
+        UI.user_error!("#{brand[:bundle_id]} is not in App Store Connect")
+  unless uploaded_build?(app, version, build_number)
+    upload_to_testflight(api_key: api_key, app_identifier: brand[:bundle_id], ipa: ipa,
+                         skip_submission: true, skip_waiting_for_build_processing: true)
+    wait_for_uploaded_build(app, version, build_number)
+  end
+  build = wait_for_processed_build(app, version, build_number)
+  localizations = build.get_beta_build_localizations.to_h { |item| [item.locale, item] }
+  (localizations.keys | [app.primary_locale]).each do |locale|
+    localization = localizations[locale]
+    next if localization&.whats_new == notes
+
+    if localization
+      Spaceship::ConnectAPI.patch_beta_build_localizations(localization_id: localization.id,
+                                                           attributes: { whatsNew: notes })
+    else
+      Spaceship::ConnectAPI.post_beta_build_localizations(build_id: build.id,
+                                                          attributes: { locale: locale, whatsNew: notes })
+    end
+  end
+  primary = build.get_beta_build_localizations.find { |item| item.locale == app.primary_locale }
+  UI.user_error!("Could not verify TestFlight notes for #{brand[:name]}") unless primary&.whats_new == notes
+  state = build.get_build_beta_details.first&.internal_build_state
+  5.times do
+    break unless state.nil? || state == 'PROCESSING'
+
+    sleep(5)
+    state = build.get_build_beta_details.first&.internal_build_state
+  end
+  UI.user_error!("TestFlight build is in state #{state || 'unknown'}") unless %w[READY_FOR_BETA_TESTING IN_BETA_TESTING].include?(state)
+  UI.success("#{brand[:name]} TestFlight #{version} (#{build_number}) · #{state}")
 end
 
 def submit_ios(brand, notes)
@@ -167,6 +231,92 @@ def submit_android(brand, notes)
       skip_upload_screenshots: true
     )
   end
+end
+
+def submit_play_internal(brand, notes)
+  version = pubspec_version_name
+  code = android_version_code
+  package = brand[:package]
+  aab = File.join(ROOT, 'build/releases', brand[:slug], code, "#{brand[:slug]}-#{code}.aab")
+  digest = verified_beta_artifact(aab, { 'applicationId' => package, 'versionName' => version,
+                                       'versionCode' => code }, 'aabSha256')
+  config = FastlaneCore::Configuration.create(
+    Supply::Options.available_options, json_key: PLAY_JSON_KEY, package_name: package, track: 'internal'
+  )
+  Supply.config = config
+  client = Supply::Client.make_from_config
+  client.begin_edit(package_name: package)
+  begin
+    find_bundle = lambda do
+      bundles = client.client.list_edit_bundles(package, client.current_edit.id).bundles || []
+      bundles.find { |bundle| bundle.version_code.to_s == code }
+    end
+    bundle = find_bundle.call
+    unless bundle
+      UI.message("Uploading #{brand[:name]} AAB #{code} to Google Play")
+      uploaded_code = client.upload_bundle(aab)
+      UI.user_error!("Play returned unexpected version code #{uploaded_code}") unless uploaded_code.to_s == code
+      bundle = find_bundle.call
+    end
+    UI.user_error!("Play bundle SHA-256 differs for #{brand[:name]} #{code}") unless bundle&.sha256&.downcase == digest
+
+    locales = client.listings.map(&:language).uniq
+    UI.user_error!("No Play listing languages for #{brand[:name]}") if locales.empty?
+    release = client.track_releases('internal').find { |item| Array(item.version_codes).map(&:to_s).include?(code) }
+    existing_notes = (release&.release_notes || []).to_h { |item| [item.language, item.text] }
+    if release&.status != 'completed' || locales.any? { |locale| existing_notes[locale] != notes }
+      release ||= AndroidPublisher::TrackRelease.new(name: "#{brand[:name]} (#{version})", version_codes: [code])
+      release.status = 'completed'
+      release.release_notes = locales.map { |locale| AndroidPublisher::LocalizedText.new(language: locale, text: notes) }
+      track = AndroidPublisher::Track.new(track: 'internal', releases: [release])
+      client.update_track('internal', track)
+      UI.message("Publishing #{brand[:name]} #{code} on Internal Testing")
+      client.client.commit_edit(package, client.current_edit.id, changes_in_review_behavior: 'ERROR_IF_IN_REVIEW')
+      client.current_edit = nil
+    end
+  rescue Google::Apis::Error => error
+    details = JSON.parse(error.body.to_s).dig('error', 'message') rescue nil
+    UI.user_error!("Google Play HTTP #{error.status_code}: #{details || error.message}")
+  ensure
+    if client.current_edit
+      begin
+        client.abort_current_edit
+      rescue StandardError => error
+        UI.important("Could not close Play edit for #{brand[:name]}: #{error.message.lines.first}")
+      end
+    end
+  end
+
+  status = client.client.list_application_track_releases("applications/#{package}/tracks/internal")
+  published = (status.releases || []).any? do |item|
+    item.release_lifecycle_state == 'RELEASE_LIFECYCLE_STATE_PUBLISHED' &&
+      (item.active_artifacts || []).any? { |artifact| artifact.version_code.to_s == code }
+  end
+  UI.user_error!("Google Play has not confirmed internal availability for #{brand[:name]} #{code}") unless published
+  UI.success("#{brand[:name]} Play Internal Testing #{version} (#{code})")
+end
+
+desc 'Upload verified beta builds: brands:a,b [notes:"..."] [only:ios|android]'
+lane :beta do |options|
+  brands = options.fetch(:brands).to_s.split(',').map(&:strip).reject(&:empty?).uniq
+  UI.user_error!('Specify valid courier slugs with brands:a,b') if brands.empty? || brands.any? { |slug| !slug.match?(/\A[a-z0-9]+\z/) }
+  platforms = options[:only] ? [options[:only].to_s] : %w[ios android]
+  UI.user_error!('only must be ios or android') unless (platforms - %w[ios android]).empty?
+  notes = options.fetch(:notes, BETA_NOTES)
+  failures = []
+
+  brands.each do |slug|
+    brand = brand_info(slug)
+    platforms.each do |platform|
+      begin
+        platform == 'ios' ? submit_testflight(brand, notes) : submit_play_internal(brand, notes)
+      rescue StandardError => error
+        failures << "#{slug} #{platform}: #{error.message.lines.first}"
+      end
+    end
+  end
+
+  UI.user_error!("Failed:\n#{failures.join}") unless failures.empty?
 end
 
 desc 'Submit built artifacts: brands:a,b [notes:"..."] [only:ios|android]'
