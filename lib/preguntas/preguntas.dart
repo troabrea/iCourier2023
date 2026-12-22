@@ -84,10 +84,6 @@ class _PreguntasPageState extends State<PreguntasPage> {
                   BrandTabBar.height,
                 ),
                 children: [
-                  BrandManifestReveal(
-                    child: _QuestionsGuide(count: questions.length),
-                  ),
-                  const SizedBox(height: BrandSpace.md),
                   if (questions.isEmpty)
                     BrandManifestReveal(
                       delay: brandManifestDelay(1),
@@ -102,19 +98,22 @@ class _PreguntasPageState extends State<PreguntasPage> {
                       ),
                     )
                   else
-                    for (var index = 0; index < questions.length; index++)
-                      BrandManifestReveal(
-                        key: ValueKey(questions[index].registroId),
-                        delay: brandManifestDelay(
-                          index,
-                          startMilliseconds: 40,
-                        ),
-                        child: FaqAccordion(
-                          question: questions[index].titulo,
-                          answer: questions[index].resumen,
-                          initiallyExpanded: index == 0 && _query.isEmpty,
-                        ),
-                      ),
+                    BrandList(
+                      children: [
+                        for (final (index, question) in questions.indexed)
+                          BrandManifestReveal(
+                            key: ValueKey(question.registroId),
+                            delay: brandManifestDelay(
+                              index,
+                              startMilliseconds: 40,
+                            ),
+                            child: FaqAccordion(
+                              question: question.titulo,
+                              answer: question.resumen,
+                            ),
+                          ),
+                      ],
+                    ),
                   const SizedBox(height: BrandSpace.md),
                   BrandManifestReveal(
                     delay: brandManifestDelay(questions.length,
@@ -179,59 +178,22 @@ class _AskAssistantCard extends StatelessWidget {
               children: [
                 Text(
                   'preguntas_sin_respuesta'.tr(),
-                  style: tokens.body(14, weight: FontWeight.w600),
+                  style: tokens.body(16, weight: FontWeight.w600),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   'preguntas_abrir_asistente'.tr(),
-                  style: tokens.body(12, color: tokens.textMuted, height: 1.4),
+                  style: tokens.body(
+                    14,
+                    color: tokens.readableMuted(tokens.surface),
+                    height: 1.4,
+                  ),
                 ),
               ],
             ),
           ),
           const SizedBox(width: BrandSpace.xs),
           const BrandChevron(),
-        ],
-      ),
-    );
-  }
-}
-
-class _QuestionsGuide extends StatelessWidget {
-  const _QuestionsGuide({required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.brand;
-    return Semantics(
-      container: true,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          const BrandGlyphTile(
-            asset: BrandIcons.questions,
-            size: 44,
-            glyphSize: 23,
-          ),
-          const SizedBox(width: BrandSpace.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'preguntas_guia'.tr(),
-                  style: tokens.body(13, weight: FontWeight.w600, height: 1.35),
-                ),
-                const SizedBox(height: BrandSpace.xxs),
-                Text(
-                  'preguntas_disponibles'.plural(count, args: ['$count']),
-                  style: tokens.body(12, color: tokens.textMuted),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );

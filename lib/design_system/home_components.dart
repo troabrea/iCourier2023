@@ -106,31 +106,6 @@ class HomeStatusCard extends StatelessWidget {
   /// first on the screen, packages or not.
   final Widget? banner;
 
-  /// Height this card will take, so the page can budget what surrounds it.
-  ///
-  /// Assumes the two-line digest on every state: erring tall only folds the
-  /// quick actions away, while erring short would push the banner off screen.
-  static double heightFor({
-    required int stageCount,
-    required bool withActions,
-    double bannerHeight = 0,
-  }) {
-    const padding = 10 + 12;
-    const headline = 48 + 4;
-    const tile = 66;
-    // The tinted block adds its taller row and the buttons. Three buttons wrap
-    // to two lines on a phone; budgeting for one line would under-reserve and
-    // push the banner off the fold.
-    const actionsRow = 3 + 44 * 2 + 7 + 11 + 2;
-    return bannerHeight +
-        padding +
-        headline +
-        stageCount * tile +
-        (withActions ? actionsRow : 0.0) -
-        // The card is pulled up onto the header skirt.
-        30;
-  }
-
   @override
   Widget build(BuildContext context) {
     final tokens = context.brand;

@@ -7,6 +7,8 @@ import 'package:icourier/apps/bmcargo/appinfo_bmcargo.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:icourier/courier/courier_dashboard.dart';
 import 'package:icourier/design_system/brand_foundations.dart';
+import 'package:icourier/design_system/core_components.dart';
+import 'package:icourier/design_system/home_actions.dart';
 import 'package:icourier/design_system/home_components.dart';
 import 'package:icourier/services/app_events.dart';
 import 'package:icourier/services/courier_service.dart';
@@ -111,6 +113,43 @@ void main() {
     expect(unreadChanges.subscriberCount, 0);
   });
 
+  testWidgets('al parar a mitad del desplazamiento hay un solo encabezado', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 520);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      brandTestApp(
+        config: GetIt.I<BrandConfig>(),
+        child: const CourierDashboard(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    double bar() => tester
+        .widget<AnimatedOpacity>(
+          find
+              .ancestor(
+                of: find.byType(ScreenHeader),
+                matching: find.byType(AnimatedOpacity),
+              )
+              .first,
+        )
+        .opacity;
+
+    expect(bar(), 0);
+    final seen = <double>{};
+    final finger = await tester.startGesture(const Offset(195, 480));
+    for (var step = 0; step < 45; step++) {
+      await finger.moveBy(const Offset(0, -10));
+      await tester.pumpAndSettle();
+      seen.add(bar());
+    }
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(seen, {0.0, 1.0});
+  });
+
   testWidgets('mantiene crear pre-alerta fuera de más acciones', (
     tester,
   ) async {
@@ -139,6 +178,59 @@ void main() {
     expect(find.text('Crear Pre-Alerta'), findsOneWidget);
     expect(find.text('Rastrear Paquete'), findsOneWidget);
   });
+
+  // What a Galaxy A16 leaves between the status bar and the dock.
+  for (final (states, folded) in [
+    (
+      [(status: 'Recibido para procesar', available: false)],
+      false,
+    ),
+    (
+      [
+        (status: 'Recibido para procesar', available: false),
+        (status: 'Embarcado', available: false),
+        (status: 'Retiro Notificado', available: false),
+        (status: 'Disponible', available: true),
+      ],
+      true,
+    ),
+  ]) {
+    testWidgets(
+        'con ${states.length} estados las acciones '
+        '${folded ? 'se pliegan' : 'se ven todas'} y no quedan bajo la barra',
+        (tester) async {
+      tester.view.physicalSize = const Size(384, 709);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final service = GetIt.I<CourierService>() as _DashboardService;
+      service.useAccountScenario = true;
+      service.states = states;
+
+      await tester.pumpWidget(
+        brandTestApp(
+          config: GetIt.I<BrandConfig>(),
+          child: const CourierDashboard(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<HomeStatusCard>(find.byType(HomeStatusCard)).groups,
+        hasLength(states.length),
+      );
+      expect(
+        find.text('Más acciones'),
+        folded ? findsOneWidget : findsNothing,
+      );
+      expect(find.text('Rastrear'), folded ? findsNothing : findsOneWidget);
+      expect(
+        tester.getBottomLeft(find.byType(HomeActions)).dy,
+        lessThanOrEqualTo(709),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('incluye retiro notificado dentro de la tarjeta y del total', (
     tester,
@@ -235,6 +327,9 @@ class _DashboardService extends CourierService {
   bool availableRetained = false;
   bool pickupNotified = false;
   bool includeRegularPackage = false;
+
+  /// Replaces the scenario packages with one per entry.
+  List<({String status, bool available})> states = const [];
   int activeAccount = 1;
 
   @override
@@ -295,6 +390,17 @@ class _DashboardService extends CourierService {
         numeroRastreo: 'tracking-$activeAccount',
       ),
     ];
+    if (states.isNotEmpty) {
+      return [
+        for (final (index, entry) in states.indexed)
+          Recepcion.fromJson({
+            ...packages.single.toJson(),
+            'recepcionID': 'state-$index',
+            'estatus': entry.status,
+            'disponible': entry.available,
+          }),
+      ];
+    }
     return [
       ...packages,
       if (includeRegularPackage)

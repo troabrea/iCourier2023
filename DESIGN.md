@@ -160,7 +160,7 @@ All values below are Flutter logical pixels, which map 1:1 to CSS px.
 - Palette derived from one brand primary, per brightness, per brand.
 - Flat surfaces on a tinted background; depth from four allowed shadows only.
 - Contrast computed at runtime, never assumed.
-- Exactly one authored motion, and it respects Reduce Motion.
+- One authored entrance, three working movements, and all respect Reduce Motion.
 - Five navigation tabs, home always centre.
 
 ## Colors
@@ -397,7 +397,8 @@ collapses into a blob when tinted.
 
 ### Inputs / Fields
 - **Style:** `surface` fill, 1px `border` stroke, small brand corner, `13px` padding,
-  a 12px muted label above.
+  a 12px muted label above. Calculator fields put a 13px label and the unit inside a
+  `surfaceAlt` box, over a 26px number.
 - **Focus:** the stroke becomes 2px `primary`. No glow, no shift.
 - **Search:** inside a header, the field is borderless and typed in `onPrimary` over
   the primary band, with the hint at 60% opacity.
@@ -405,11 +406,38 @@ collapses into a blob when tinted.
 ### Navigation
 - **Style:** a floating dock — `surface`, hairline border, 26px corners, dock shadow,
   inset 12px from the screen edges and 10px above the safe area.
-- **States:** unselected glyphs are `textMuted`; the selected glyph resolves through
-  `accessibleForeground(surface, preferred: primary, minimumContrast: 3)` so a pale
-  brand accent still reads. Selection on the centre button is carried by a 2px
-  primary ring, not by recolouring the mark.
+- **States:** glyphs only, 34px, never a visible name: beside the assistant there is
+  no room for one that can be read. The name stays in the semantics label. The open
+  tab sits on a soft block from `softAccentPair(primary)` that slides between tabs;
+  the rest are muted. Selection on the centre button is a 2px primary ring.
 - **Shape of the set:** five slots, home at index 2, enforced at config-parse time.
+
+### Home actions
+- **Order:** the package card is what the customer comes to see, so nothing under it
+  is filled with the brand colour. "Crear Pre-Alerta" stands out by its width alone.
+- **Fit:** `HomeActions` shows every action while they clear the dock and folds into
+  one row with "Más acciones" when the package card leaves no room.
+
+### Calculator
+- **One place, two moments:** the form card and its answer share the same spot. After
+  a quote the form folds into one line with "Editar", so the keyboard never covers
+  the total. The total is 40px; the item table waits behind "Ver detalle".
+
+### Membership card
+- **Code:** `CarnetQR` is always dark on `logoBackdrop`, in both themes, because a
+  counter scanner has to read it.
+
+### Lists
+- **One surface:** `BrandList` holds the rows of news, services, branches and
+  questions, with a hairline between them. Titles are 16–17px in `text`.
+- **News:** every story is the same `NewsRow`: date, title and its first two lines.
+  On the tab root the banners and social links stay above the news.
+- **Branches:** name and distance, then whether it is open and until when, then the
+  address. The customer's own branch wears a wash of `primary` and no label; the
+  screen reader names it. The phone number waits in the sheet, next to its button.
+- **More menu:** the profile first, then what the customer reads, then "¿Necesitas
+  ayuda?" with the help channels. A row that leaves the app ends in the external mark.
+- **Services and questions:** all closed at the start; what opens is 15px in `text`.
 
 ### State Devices
 Four devices cover every non-happy path, and screens compose them rather than
@@ -443,10 +471,21 @@ a 12px primary glow, fading in and out on a sine so it never lands hard. It runs
 it arrives. Sequences stagger with `brandManifestDelay(index)` at 55ms per item,
 capped at six items so a long backend list cannot turn motion into latency.
 
+### Working movements
+
+Three screens move because the movement says something the still frame does not. Each
+runs once, takes its time from `brandMotion(context, duration)`, and ends on the same
+picture a customer without motion gets at once.
+
+- **The road fills** (`MacroStepper`): the line runs to the step the package reached.
+- **The total counts up** (`TotalsPanel`): the bar opens with it, split by tax.
+- **The card stands up** (`MembershipCard`): 700ms, then one light crosses it.
+
 ### Named Rules
 
-**The One Motion Rule.** `BrandManifestReveal` is the only authored entrance in the
-system. New surfaces reuse it; they do not add a second signature.
+**The One Motion Rule.** `BrandManifestReveal` is the only entrance for ordinary
+content. The three working movements belong to their components; a new screen reuses
+the reveal and does not add a fourth.
 
 **The Honest Motion Rule.** The reveal resolves instantly to its finished state when
 the OS reports `disableAnimations` or `accessibleNavigation`. Motion is never the

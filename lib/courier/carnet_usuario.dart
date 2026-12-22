@@ -6,7 +6,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../design_system/brand_foundations.dart';
 import '../design_system/core_components.dart';
-import '../design_system/overlay_components.dart';
+import '../design_system/membership_card.dart';
 import '../services/courier_service.dart';
 import '../services/model/login_model.dart';
 import '../theme/brand_config.dart';
@@ -42,95 +42,52 @@ class _CarnetUsuarioState extends State<CarnetUsuario> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         BrandSpace.lg,
-        BrandSpace.xl,
+        BrandSpace.lg,
         BrandSpace.lg,
         BrandTabBar.height,
       ),
       children: [
-        Center(
-          child: Semantics(
-            button: true,
-            label: 'editar_perfil'.tr(),
-            child: InkWell(
-              onTap: _updatePhoto,
-              customBorder: const CircleBorder(),
-              child: Container(
-                width: 96,
-                height: 96,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: tokens.surfaceAlt,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: tokens.primary, width: 3),
-                  image: profile.fotoPerfilUrl.isEmpty
-                      ? null
-                      : DecorationImage(
-                          image: NetworkImage(profile.fotoPerfilUrl),
-                          fit: BoxFit.cover,
-                        ),
+        MembershipCard(
+          brandName: config.name,
+          assets: config.assets,
+          name: profile.nombre,
+          accountCode: profile.cuenta,
+          branch: profile.nombreSucursal,
+          photoUrl: profile.fotoPerfilUrl,
+          updatingPhoto: _updatingPhoto,
+          onPhoto: _updatePhoto,
+        ),
+        const SizedBox(height: BrandSpace.lg),
+        for (final address in addresses)
+          BrandCard(
+            margin: const EdgeInsets.only(bottom: BrandSpace.sm),
+            padding: const EdgeInsets.all(BrandSpace.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (address.nombre.isNotEmpty) ...[
+                  Text(
+                    address.nombre,
+                    style: tokens.body(16, weight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: BrandSpace.xxs),
+                ],
+                Text(
+                  address.direccion,
+                  style: tokens.body(
+                    15,
+                    color: tokens.readableMuted(tokens.surface),
+                    height: 1.45,
+                  ),
                 ),
-                child: profile.fotoPerfilUrl.isEmpty
-                    ? Text(
-                        profile.nombre.isEmpty
-                            ? config.name.characters.first.toUpperCase()
-                            : profile.nombre.characters.first.toUpperCase(),
-                        style: tokens.head(32, color: tokens.primary),
-                      )
-                    : null,
-              ),
+                const SizedBox(height: 14),
+                BrandOutlineButton(
+                  label: 'copiar_direccion'.tr(),
+                  icon: Icon(Icons.copy_outlined, size: 18, color: tokens.text),
+                  onPressed: () => _copy(address.direccion),
+                ),
+              ],
             ),
-          ),
-        ),
-        if (_updatingPhoto)
-          Padding(
-            padding: const EdgeInsets.only(top: BrandSpace.sm),
-            child: LinearProgressIndicator(
-              color: tokens.primary,
-              backgroundColor: tokens.surfaceAlt,
-            ),
-          ),
-        const SizedBox(height: 14),
-        Text(profile.nombre, textAlign: TextAlign.center, style: tokens.head(19)),
-        const SizedBox(height: 2),
-        Text(
-          profile.cuenta,
-          textAlign: TextAlign.center,
-          style: tokens.body(13, color: tokens.textMuted),
-        ),
-        const SizedBox(height: BrandSpace.lg),
-        Center(child: CarnetQR(accountCode: profile.cuenta)),
-        const SizedBox(height: BrandSpace.lg),
-        if (profile.nombreSucursal.isNotEmpty)
-          Text(
-            profile.nombreSucursal,
-            textAlign: TextAlign.center,
-            style: tokens.body(14, weight: FontWeight.w700),
-          ),
-        for (final address in addresses) ...[
-          const SizedBox(height: 6),
-          Text(
-            address.direccion,
-            textAlign: TextAlign.center,
-            style: tokens.body(12, color: tokens.textMuted, height: 1.45),
-          ),
-          const SizedBox(height: 14),
-          Center(
-            child: BrandOutlineButton(
-              label: 'copiar_direccion'.tr(),
-              expand: false,
-              pill: true,
-              fontSize: 12,
-              verticalPadding: 9,
-              icon: Icon(Icons.copy_outlined, size: 14, color: tokens.text),
-              onPressed: () => _copy(address.direccion),
-            ),
-          ),
-        ],
-        const SizedBox(height: BrandSpace.xl),
-        if (config.assets.logoWide.isNotEmpty)
-          SizedBox(
-            height: 48,
-            child: Image.asset(config.assets.logoWide, fit: BoxFit.contain),
           ),
       ],
     );

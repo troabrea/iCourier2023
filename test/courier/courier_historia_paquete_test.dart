@@ -6,6 +6,7 @@ import 'package:icourier/apps/appinfo.dart';
 import 'package:icourier/apps/bmcargo/appinfo_bmcargo.dart';
 import 'package:icourier/courier/courier_historia_paquete.dart';
 import 'package:icourier/courier/crear_postalerta.dart';
+import 'package:icourier/design_system/core_components.dart';
 import 'package:icourier/navigation/app_router.dart';
 import 'package:icourier/navigation/app_routes.dart';
 import 'package:icourier/navigation/router_session.dart';
@@ -14,6 +15,7 @@ import 'package:icourier/services/courier_service.dart';
 import 'package:icourier/services/model/recepcion.dart';
 import 'package:icourier/theme/brand_theme.dart';
 import 'package:get_it/get_it.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/brand_test_app.dart';
@@ -21,7 +23,10 @@ import '../helpers/brand_test_app.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(initializeTestTranslations);
+  setUpAll(() async {
+    initializeTestTranslations();
+    await initializeDateFormatting('es');
+  });
 
   setUp(() async {
     await GetIt.I.reset();
@@ -60,6 +65,66 @@ void main() {
 
     expect(find.text('reception-1'), findsOneWidget);
     expect(find.text('TRACK-1'), findsOneWidget);
+    expect(find.text(r'$100.00'), findsOneWidget);
+  });
+
+  testWidgets('sin monto no deja un signo de dinero suelto', (tester) async {
+    await tester.pumpWidget(
+      brandTestApp(
+        config: loadTestBrand('bmcargo'),
+        child: HistoricoPaquetePage(recepcion: _package()..totalNeto = ''),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining(r'$'), findsNothing);
+  });
+
+  testWidgets('las fechas se leen como las diría una persona', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      brandTestApp(
+        config: loadTestBrand('bmcargo'),
+        child: Builder(
+          builder: (outer) => Localizations.override(
+            context: outer,
+            locale: const Locale('es'),
+            child: Builder(builder: (inner) {
+              context = inner;
+              return const SizedBox();
+            }),
+          ),
+        ),
+      ),
+    );
+
+    String clean(String value) => readableDate(context, value)
+        .replaceAll(RegExp(r'[\u00a0\u202f]'), ' ')
+        .toLowerCase();
+    expect(clean('2026.12.21 | 05:18:26 PM'), '21 dic 2026 · 5:18 p. m.');
+    expect(clean('2026.12.21 | 12:05 AM'), '21 dic 2026 · 12:05 a. m.');
+    expect(clean('2026.12.21'), '21 dic 2026');
+    expect(clean('2026.13.40'), '2026.13.40');
+    expect(clean('ayer'), 'ayer');
+    expect(clean(''), '');
+  });
+
+  testWidgets('con movimiento reducido el camino sale completo de una vez',
+      (tester) async {
+    await tester.pumpWidget(
+      brandTestApp(
+        config: loadTestBrand('bmcargo'),
+        child: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: HistoricoPaquetePage(recepcion: _package()),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(tester.hasRunningAnimations, isFalse);
   });
 
   for (final (slug, repairTainoPackages) in [

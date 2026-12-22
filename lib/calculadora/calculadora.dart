@@ -101,74 +101,92 @@ class _CalculadoraPageState extends State<CalculadoraPage> {
                   BrandTabBar.height,
                 ),
                 children: [
-                  // Weight and FOB sit side by side with fixed units and no
-                  // native steppers, as the reference specifies.
-                  BrandManifestReveal(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: BigNumberField(
-                            label: 'peso'.tr(),
-                            unit: _config.weightUnit,
-                            controller: _weightController,
-                            hint: '0.0',
-                            onChanged: (_) => _markQuoteStale(),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: BigNumberField(
-                            label: 'valor_fob'.tr(),
-                            // FOB is declared in US dollars regardless of the
-                            // currency the brand quotes in.
-                            unit: r'US$',
-                            unitLeading: true,
-                            controller: _valueController,
-                            focusNode: _valueFocusNode,
-                            onChanged: (_) => _markQuoteStale(),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: BrandSpace.md),
-                  BrandManifestReveal(
-                    delay: brandManifestDelay(1),
-                    child: _ProductAndAction(
-                      products: _products,
-                      selectedProduct: _selectedProduct,
-                      loading: state is CalculadoraLoadingState,
-                      onProductChanged: (product) {
-                        setState(() {
-                          _selectedProduct = product;
-                          _validationMessage = null;
-                          _quoteIsStale = true;
-                        });
-                      },
-                      onCalculate: _calculate,
-                    ),
-                  ),
-                  const SizedBox(height: BrandSpace.md),
-                  if (_validationMessage != null) ...[
-                    BrandManifestReveal(
-                      key: ValueKey(_validationMessage),
-                      child: _ValidationNotice(message: _validationMessage!),
-                    ),
-                    const SizedBox(height: BrandSpace.sm),
-                  ],
-                  BrandManifestReveal(
-                    delay: brandManifestDelay(2),
-                    child: _QuoteStage(
-                      state: state,
-                      config: _config,
-                      quoteIsStale: _quoteIsStale,
-                    ),
+                  _Stage(
+                    child: state is CalculadoraLoadedState && !_quoteIsStale
+                        ? _Quote(
+                            key: const ValueKey('quote'),
+                            state: state,
+                            config: _config,
+                            product: _products.length > 1
+                                ? _selectedProduct?.titulo
+                                : null,
+                            onEdit: () => setState(() => _quoteIsStale = true),
+                          )
+                        : _form(loading: state is CalculadoraLoadingState),
                   ),
                 ],
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+
+  Widget _form({required bool loading}) {
+    final message = _validationMessage;
+    return BrandManifestReveal(
+      key: const ValueKey('form'),
+      child: BrandCard(
+        padding: const EdgeInsets.all(BrandSpace.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: BigNumberField(
+                      label: 'peso'.tr(),
+                      unit: _config.weightUnit,
+                      controller: _weightController,
+                      hint: '0.0',
+                      textInputAction: TextInputAction.next,
+                      onChanged: (_) => _markQuoteStale(),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: BigNumberField(
+                      label: 'valor_fob'.tr(),
+                      // FOB is declared in US dollars regardless of the
+                      // currency the brand quotes in.
+                      unit: r'US$',
+                      controller: _valueController,
+                      focusNode: _valueFocusNode,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: _calculate,
+                      onChanged: (_) => _markQuoteStale(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (_products.length > 1) ...[
+              const SizedBox(height: 10),
+              ProductSelector<Producto>(
+                label: 'servicio'.tr(),
+                options: _products,
+                value: _selectedProduct ?? _products.first,
+                labelFor: (product) => product.titulo,
+                onChange: (product) => setState(() {
+                  _selectedProduct = product;
+                  _validationMessage = null;
+                  _quoteIsStale = true;
+                }),
+              ),
+            ],
+            if (message != null) ...[
+              const SizedBox(height: 10),
+              _ValidationNotice(message: message),
+            ],
+            const SizedBox(height: 14),
+            BrandPrimaryButton(
+              label: 'calcular_envio'.tr(),
+              onPressed: loading ? null : _calculate,
+            ),
+          ],
         ),
       ),
     );
@@ -239,73 +257,6 @@ class _CalculadoraPageState extends State<CalculadoraPage> {
   }
 }
 
-class _ProductAndAction extends StatelessWidget {
-  const _ProductAndAction({
-    required this.products,
-    required this.selectedProduct,
-    required this.loading,
-    required this.onProductChanged,
-    required this.onCalculate,
-  });
-
-  final List<Producto> products;
-  final Producto? selectedProduct;
-  final bool loading;
-  final ValueChanged<Producto> onProductChanged;
-  final VoidCallback onCalculate;
-
-  @override
-  Widget build(BuildContext context) {
-    final selector = products.length > 1
-        ? ProductSelector<Producto>(
-            options: products,
-            value: selectedProduct ?? products.first,
-            labelFor: (product) => product.titulo,
-            onChange: onProductChanged,
-          )
-        : null;
-    if (selector == null) {
-      return BrandPrimaryButton(
-        label: 'calcular_envio'.tr(),
-        onPressed: loading ? null : onCalculate,
-      );
-    }
-    final action = BrandPrimaryButton(
-      label: 'calcular_envio'.tr(),
-      expand: false,
-      onPressed: loading ? null : onCalculate,
-    );
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final textScale = MediaQuery.textScalerOf(context).scale(1);
-        // Long product names and the English action need their own line on
-        // compact phones. Wider layouts keep the reference's inline pairing.
-        if (constraints.maxWidth < 390 || textScale > 1.3) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              selector,
-              const SizedBox(height: BrandSpace.xs),
-              BrandPrimaryButton(
-                label: 'calcular_envio'.tr(),
-                onPressed: loading ? null : onCalculate,
-              ),
-            ],
-          );
-        }
-        return Row(
-          children: [
-            Expanded(child: selector),
-            const SizedBox(width: BrandSpace.xs),
-            action,
-          ],
-        );
-      },
-    );
-  }
-}
-
 class _ValidationNotice extends StatelessWidget {
   const _ValidationNotice({required this.message});
 
@@ -335,7 +286,7 @@ class _ValidationNotice extends StatelessWidget {
                 child: Text(
                   message,
                   style: tokens.body(
-                    12,
+                    14,
                     weight: FontWeight.w600,
                     color: tokens.danger,
                     height: 1.35,
@@ -350,211 +301,261 @@ class _ValidationNotice extends StatelessWidget {
   }
 }
 
-class _QuoteStage extends StatelessWidget {
-  const _QuoteStage({
+/// One place on the screen, two moments: what the customer writes and what it
+/// costs. The answer takes the form's place, so the keyboard never covers it.
+class _Stage extends StatelessWidget {
+  const _Stage({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+        duration: brandMotion(context, const Duration(milliseconds: 420)),
+        reverseDuration:
+            brandMotion(context, const Duration(milliseconds: 120)),
+        switchInCurve: Curves.easeOutExpo,
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.topCenter,
+          children: [...previous, if (current != null) current],
+        ),
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.04),
+              end: Offset.zero,
+            ).animate(animation),
+            child: child,
+          ),
+        ),
+        child: child,
+      );
+}
+
+class _Quote extends StatefulWidget {
+  const _Quote({
+    super.key,
     required this.state,
     required this.config,
-    required this.quoteIsStale,
+    required this.product,
+    required this.onEdit,
   });
-
-  final CalculadoraState state;
-  final BrandConfig config;
-  final bool quoteIsStale;
-
-  @override
-  Widget build(BuildContext context) {
-    final reducedMotion = MediaQuery.of(context).accessibleNavigation;
-    final Widget content;
-    if (state is CalculadoraLoadingState) {
-      content = const BrandSkeleton(key: ValueKey('loading'), rows: 3);
-    } else if (state is CalculadoraLoadedState && !quoteIsStale) {
-      final result = state as CalculadoraLoadedState;
-      content = _Result(
-        key: ValueKey(
-          'quote-${result.libras}-${result.valorFob}-${result.total}',
-        ),
-        state: result,
-        config: config,
-      );
-    } else {
-      content = const _CalculatorPrompt(key: ValueKey('prompt'));
-    }
-
-    return AnimatedSwitcher(
-      duration:
-          reducedMotion ? Duration.zero : const Duration(milliseconds: 420),
-      reverseDuration:
-          reducedMotion ? Duration.zero : const Duration(milliseconds: 180),
-      switchInCurve: Curves.easeOutExpo,
-      switchOutCurve: Curves.easeInCubic,
-      transitionBuilder: (child, animation) {
-        final entrance = Tween<double>(begin: 0.86, end: 1).animate(animation);
-        final offset = Tween<Offset>(
-          begin: const Offset(0, 0.025),
-          end: Offset.zero,
-        ).animate(animation);
-        return FadeTransition(
-          opacity: entrance,
-          child: SlideTransition(position: offset, child: child),
-        );
-      },
-      child: content,
-    );
-  }
-}
-
-class _CalculatorPrompt extends StatelessWidget {
-  const _CalculatorPrompt({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.brand;
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: BrandSpace.lg,
-        vertical: BrandSpace.xxl,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const BrandGlyphTile(
-            asset: BrandIcons.calculator,
-            size: 54,
-            glyphSize: 28,
-          ),
-          const SizedBox(height: BrandSpace.sm),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 290),
-            child: Text(
-              'tutor_calculadora'.tr(),
-              textAlign: TextAlign.center,
-              style: tokens.body(13, color: tokens.textMuted, height: 1.45),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Totals first, then the breakdown: the customer should not scroll to reach
-/// the number they came for.
-class _Result extends StatelessWidget {
-  const _Result({super.key, required this.state, required this.config});
 
   final CalculadoraLoadedState state;
   final BrandConfig config;
 
+  /// Service quoted, when there was one to choose.
+  final String? product;
+  final VoidCallback onEdit;
+
+  @override
+  State<_Quote> createState() => _QuoteState();
+}
+
+class _QuoteState extends State<_Quote> {
+  bool _detailed = false;
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.brand;
-    if (state.resultados.isEmpty) {
-      return const BrandEmptyState(
-        messageKey: 'no_resultados',
-        glyph: BrandIcons.calculator,
-      );
-    }
+    final state = widget.state;
+    final config = widget.config;
+    final note = tokens.body(
+      13,
+      color: tokens.readableMuted(tokens.bg),
+      height: 1.4,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          liveRegion: true,
-          excludeSemantics: true,
-          label:
-              '${'total_flete'.tr()}: ${config.currency}${state.total.toStringAsFixed(2)}',
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: BrandSpace.sm),
-            child: Row(
+        _ShipmentSummary(
+          text: [
+            '${_compactNumber(state.libras)} ${config.weightUnit}',
+            'US\$${_formatFob(state.valorFob)}',
+            if (widget.product != null) widget.product!,
+          ].join(' · '),
+          onEdit: widget.onEdit,
+        ),
+        const SizedBox(height: 10),
+        if (state.resultados.isEmpty)
+          const BrandEmptyState(
+            messageKey: 'no_resultados',
+            glyph: BrandIcons.calculator,
+          )
+        else ...[
+          BrandCard(
+            shadow: true,
+            padding: const EdgeInsets.fromLTRB(
+              BrandSpace.md,
+              BrandSpace.md,
+              BrandSpace.md,
+              BrandSpace.xxs,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const BrandGlyphTile(
-                  asset: BrandIcons.calculator,
-                  size: 42,
-                  glyphSize: 22,
+                TotalsPanel(
+                  label: 'total_flete'.tr(),
+                  subtotal: state.subtotal,
+                  tax: state.impuestos,
+                  total: state.total,
+                  currency: config.currency,
                 ),
-                const SizedBox(width: BrandSpace.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('total_flete'.tr(), style: tokens.head(16)),
-                      const SizedBox(height: 3),
-                      Text(
-                        '${_compactNumber(state.libras)} ${config.weightUnit}  ·  US\$${state.valorFob.toStringAsFixed(2)}',
-                        style: tokens.body(11, color: tokens.textMuted),
-                      ),
-                    ],
-                  ),
+                Divider(height: 1, color: tokens.border),
+                _DetailToggle(
+                  open: _detailed,
+                  onTap: () => setState(() => _detailed = !_detailed),
                 ),
-                const SizedBox(width: BrandSpace.xs),
-                Container(
-                  width: 30,
-                  height: 30,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: tokens.accentWash(tokens.success, 0.14),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.check_rounded,
-                    size: 18,
-                    color: tokens.success,
-                  ),
+                AnimatedSize(
+                  duration:
+                      brandMotion(context, const Duration(milliseconds: 220)),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: _detailed
+                      ? Padding(
+                          padding: const EdgeInsets.only(bottom: BrandSpace.xs),
+                          child: ConceptTable(
+                            weightUnit: config.weightUnit,
+                            concepts: [
+                              for (final result in state.resultados)
+                                CalcConceptView(
+                                  label: result.productoNombre,
+                                  amount: result.neto,
+                                  quantity: result.cantidad.toStringAsFixed(2),
+                                  unitPrice: result.precio.toStringAsFixed(2),
+                                ),
+                            ],
+                          ),
+                        )
+                      : const SizedBox(width: double.infinity),
                 ),
               ],
             ),
           ),
-        ),
-        TotalsPanel(
-          subtotal: state.subtotal,
-          tax: state.impuestos,
-          total: state.total,
-          currency: config.currency,
-        ),
-        const SizedBox(height: BrandSpace.sm),
-        ConceptTable(
-          weightUnit: config.weightUnit,
-          concepts: state.resultados
-              .map(
-                (result) => CalcConceptView(
-                  label: result.productoNombre,
-                  amount: result.neto,
-                  quantity: result.cantidad.toStringAsFixed(2),
-                  unitPrice: result.precio.toStringAsFixed(2),
+          const SizedBox(height: 14),
+          Text(
+            'valores_en_moneda_sujeto_a_cambios'.tr(args: [config.currency]),
+            style: note,
+          ),
+          if (state.valorFob >= 200) ...[
+            const SizedBox(height: BrandSpace.xs),
+            Text('aviso_pago_aduanal'.tr(), style: note),
+          ],
+          if (state.email.isNotEmpty)
+            InkWell(
+              onTap: () => launchUrl(Uri(scheme: 'mailto', path: state.email)),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    '${'aclaracion_estimado'.tr()}${state.email}',
+                    style: note.copyWith(
+                      color: tokens.accessibleForeground(
+                        tokens.bg,
+                        preferred: tokens.primary,
+                      ),
+                    ),
+                  ),
                 ),
-              )
-              .toList(growable: false),
-        ),
-        Text(
-          'valores_en_moneda_sujeto_a_cambios'.tr(args: [config.currency]),
-          textAlign: TextAlign.center,
-          style: tokens.body(10, color: tokens.textMuted),
-        ),
-        if (state.valorFob >= 200)
-          Padding(
-            padding: const EdgeInsets.only(top: BrandSpace.xs),
-            child: Text(
-              'aviso_pago_aduanal'.tr(),
-              style: tokens.body(10, color: tokens.textMuted),
-            ),
-          ),
-        if (state.email.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: BrandSpace.xs),
-            child: GestureDetector(
-              onTap: () => launchUrl(
-                Uri(scheme: 'mailto', path: state.email),
-              ),
-              child: Text(
-                '${'aclaracion_estimado'.tr()}${state.email}',
-                textAlign: TextAlign.center,
-                style: tokens.body(10, color: tokens.primary),
               ),
             ),
-          ),
+        ],
       ],
     );
   }
 }
+
+/// The form folded into one line, with the way back to it.
+class _ShipmentSummary extends StatelessWidget {
+  const _ShipmentSummary({required this.text, required this.onEdit});
+
+  final String text;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.brand;
+    return Semantics(
+      button: true,
+      child: BrandCard(
+        onTap: onEdit,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'tu_envio'.tr(),
+                    style: tokens.body(
+                      13,
+                      color: tokens.readableMuted(tokens.surface),
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    text,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: tokens.body(15, weight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: BrandSpace.sm),
+            Text('editar'.tr(), style: _linkStyle(tokens)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DetailToggle extends StatelessWidget {
+  const _DetailToggle({required this.open, required this.onTap});
+
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = _linkStyle(context.brand);
+    return Semantics(
+      button: true,
+      expanded: open,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              Expanded(child: Text('ver_detalle'.tr(), style: style)),
+              AnimatedRotation(
+                turns: open ? 0.5 : 0,
+                duration:
+                    brandMotion(context, const Duration(milliseconds: 220)),
+                child: Icon(Icons.expand_more, color: style.color),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+TextStyle _linkStyle(BrandTokens tokens) => tokens.body(
+      15,
+      weight: FontWeight.w700,
+      color: tokens.accessibleForeground(
+        tokens.surface,
+        preferred: tokens.primary,
+        minimumContrast: 4.5,
+      ),
+    );
 
 double? _parseDecimal(String value) {
   final trimmed = value.trim();

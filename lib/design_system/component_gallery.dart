@@ -283,7 +283,6 @@ class _ComponentGalleryState extends State<ComponentGallery> {
                   child: BigNumberField(
                     label: 'Valor FOB',
                     unit: r'US$',
-                    unitLeading: true,
                     controller: _fob,
                   ),
                 ),
@@ -293,6 +292,7 @@ class _ComponentGalleryState extends State<ComponentGallery> {
           const SizedBox(height: 10),
           _pad(
             ProductSelector<String>(
+              label: 'Servicio',
               options: const ['Estándar', 'Carga General', 'Documentos'],
               value: _product,
               labelFor: (product) => product,
@@ -302,6 +302,7 @@ class _ComponentGalleryState extends State<ComponentGallery> {
           const SizedBox(height: 10),
           _pad(
             TotalsPanel(
+              label: 'Total Estimado de Flete',
               subtotal: 15,
               tax: 3.75,
               total: 18.75,
@@ -360,7 +361,7 @@ class _ComponentGalleryState extends State<ComponentGallery> {
           ),
           _pad(BranchRow(branch: branch, onTap: () {}, distanceKm: 2.4)),
           _pad(
-            const ServiceCard(
+            const ServiceRow(
               title: 'Casillero en Miami',
               description: 'Contenido entregado por el backend.',
               glyph: BrandIcons.receptions,
@@ -374,7 +375,7 @@ class _ComponentGalleryState extends State<ComponentGallery> {
             ),
           ),
           _pad(
-            NewsCard(
+            NewsRow(
               news: Noticia(
                 registroId: '1',
                 empresa: 'demo',
@@ -439,6 +440,7 @@ class _ComponentGalleryState extends State<ComponentGallery> {
                       onSelect: (_) {},
                       onDelete: (_) {},
                       onAdd: () {},
+                      onSignOut: () {},
                     ),
                   ),
                 ),

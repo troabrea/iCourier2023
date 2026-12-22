@@ -231,44 +231,46 @@ class _LoginFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.brand;
-    return ColoredBox(
-      color: tokens.bg,
-      child: Stack(
-        children: [
-          Positioned.fill(child: _LoginBackground(tokens: tokens)),
-          SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(
-                  BrandSpace.lg,
-                  BrandSpace.lg,
-                  BrandSpace.lg,
-                  BrandSpace.xxl,
-                ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: constraints.maxHeight - BrandSpace.xxl * 2,
+    return BrandStatusBar(
+      child: ColoredBox(
+        color: tokens.bg,
+        child: Stack(
+          children: [
+            Positioned.fill(child: _LoginBackground(tokens: tokens)),
+            SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(
+                    BrandSpace.lg,
+                    BrandSpace.lg,
+                    BrandSpace.lg,
+                    BrandSpace.xxl,
                   ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 440),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _BrandMark(config: config),
-                          const SizedBox(height: BrandSpace.lg),
-                          child,
-                        ],
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight - BrandSpace.xxl * 2,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 440),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _BrandMark(config: config),
+                            const SizedBox(height: BrandSpace.lg),
+                            child,
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

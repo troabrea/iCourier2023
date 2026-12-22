@@ -11,6 +11,7 @@ import '../design_system/brand_foundations.dart';
 import '../design_system/brand_states.dart';
 import '../design_system/content_components.dart';
 import '../design_system/core_components.dart';
+import '../design_system/home_actions.dart';
 import '../design_system/home_components.dart';
 import '../design_system/motion_components.dart';
 import '../design_system/overlay_components.dart';
@@ -191,16 +192,52 @@ class _DashboardContentState extends State<_DashboardContent> {
   /// Measures the expanded panel so the hand-off point follows whatever height
   /// the brand's capabilities give it, instead of a guessed constant.
   final _panelKey = GlobalKey();
+  final _cardKey = GlobalKey();
 
-  /// How far the compact bar has taken over, 0 to 1. A notifier rather than
-  /// state: only the bar listens, so scrolling never rebuilds the list.
-  final _collapse = ValueNotifier<double>(0);
+  /// Height left for the actions between the packages card and the dock.
+  ///
+  /// Measured from what is already above them, so whatever they choose to draw
+  /// can never move the number they chose it by.
+  final _room = ValueNotifier<double>(0);
+  double _viewport = 0;
+
+  /// Whether the compact bar has taken over. A notifier rather than state: only
+  /// the bar listens, so scrolling never rebuilds the list.
+  final _collapsed = ValueNotifier<bool>(false);
 
   @override
   void dispose() {
-    _collapse.dispose();
+    _collapsed.dispose();
+    _room.dispose();
     super.dispose();
   }
+
+  void _measureRoom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final panel = _heightOf(_panelKey);
+      final card = _heightOf(_cardKey);
+      if (panel == null || card == null) {
+        return;
+      }
+      _room.value =
+          _viewport - panel - card + _cardLift - _actionsTopGap - BrandSpace.xs;
+    });
+  }
+
+  static double? _heightOf(GlobalKey key) {
+    final box = key.currentContext?.findRenderObject() as RenderBox?;
+    return box != null && box.hasSize ? box.size.height : null;
+  }
+
+  /// How far the packages card is pulled up onto the header.
+  static const double _cardLift = 30;
+  static const double _actionsTopGap = 14;
+
+  /// How much of the panel may still show when the compact bar comes in.
+  static const double _takeover = 24;
 
   bool _onScroll(ScrollNotification notification) {
     if (notification.depth > 0) {
@@ -211,14 +248,13 @@ class _DashboardContentState extends State<_DashboardContent> {
     if (panelHeight <= 0) {
       return false;
     }
-    // The bar appears just as the panel finishes leaving, so the two never
-    // show the same identity at once.
+    // The bar appears as the panel finishes leaving. It is either there or
+    // not: tied to the finger, a scroll that stopped halfway left both names
+    // on top of each other.
     final barHeight =
         MediaQuery.paddingOf(context).top + ScreenHeader.tabBandHeight;
     final handoff = panelHeight - barHeight;
-    const fade = 48.0;
-    _collapse.value = ((notification.metrics.pixels - (handoff - fade)) / fade)
-        .clamp(0.0, 1.0);
+    _collapsed.value = notification.metrics.pixels > handoff - _takeover;
     return false;
   }
 
@@ -258,6 +294,7 @@ class _DashboardContentState extends State<_DashboardContent> {
           // onto the header and a sliver boundary would clip it. The bar the
           // panel collapses into therefore rides above the list rather than
           // being pinned by the viewport.
+          _measureRoom();
           final list = ListView(
             padding: EdgeInsets.zero,
             children: [
@@ -295,89 +332,55 @@ class _DashboardContentState extends State<_DashboardContent> {
                   children: [
                     BrandManifestReveal(
                       delay: brandManifestDelay(1),
-                      child: _statusCard(
-                        context,
-                        capabilities,
-                        userProfile,
-                        pending,
-                        banner,
+                      child:
+                          NotificationListener<SizeChangedLayoutNotification>(
+                        onNotification: (_) {
+                          _measureRoom();
+                          return true;
+                        },
+                        child: SizeChangedLayoutNotifier(
+                          child: KeyedSubtree(
+                            key: _cardKey,
+                            child: _statusCard(
+                              context,
+                              capabilities,
+                              userProfile,
+                              pending,
+                              banner,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                     // The hero card is pulled 30 up onto the header, so the
                     // flow below reclaims that space.
                     Transform.translate(
-                      offset: const Offset(0, -30),
+                      offset: const Offset(0, -_cardLift),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           // La tarjeta héroe termina justo encima; sin este
                           // aire las dos superficies se leen como una sola.
-                          const SizedBox(height: 14),
+                          const SizedBox(height: _actionsTopGap),
                           BrandManifestReveal(
                             delay: brandManifestDelay(2),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (capabilities.prealerts)
-                                  QuickActionList(
-                                    actions: [
-                                      QuickAction(
-                                        label: 'crear_prealerta'
-                                            .tr()
-                                            .replaceAll('\n', ' '),
-                                        icon: BrandIcons.prealert,
-                                        onTap: () => context.push(
-                                          AppRoutes.newPrealert,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                BrandSectionLabel('mas_acciones'.tr()),
-                                AdaptiveQuickActions(
-                                  room: _roomForSecondaryActions(
-                                    context,
-                                    groups: pending,
-                                    hasBanner: state.banners.isNotEmpty,
-                                    hasPrimaryAction: capabilities.prealerts,
-                                  ),
-                                  actions: [
-                                    QuickAction(
-                                      label: 'ver_prealertas'
-                                          .tr()
-                                          .replaceAll('\n', ' '),
-                                      icon: BrandIcons.receptions,
-                                      enabled: capabilities.prealerts,
-                                      onTap: () =>
-                                          context.push(AppRoutes.prealert),
-                                    ),
-                                    QuickAction(
-                                      label: 'rastrear_paquete'
-                                          .tr()
-                                          .replaceAll('\n', ' '),
-                                      icon: BrandIcons.track,
-                                      onTap: () =>
-                                          context.push(AppRoutes.tracking),
-                                    ),
-                                    QuickAction(
-                                      label: 'consulta_historica'
-                                          .tr()
-                                          .replaceAll('\n', ' '),
-                                      icon: BrandIcons.history,
-                                      onTap: () =>
-                                          context.push(AppRoutes.history),
-                                    ),
-                                    QuickAction(
-                                      label: 'ver_estado_cuenta'
-                                          .tr()
-                                          .replaceAll('\n', ' '),
-                                      icon: BrandIcons.missingInvoice,
-                                      enabled: capabilities.accountStatement,
-                                      onTap: () => context
-                                          .push(AppRoutes.accountStatement),
-                                    ),
-                                  ],
+                            child: ValueListenableBuilder<double>(
+                              valueListenable: _room,
+                              builder: (context, room, _) => HomeActions(
+                                room: room,
+                                lead: QuickAction(
+                                  label: _oneLine('crear_prealerta'),
+                                  icon: BrandIcons.prealert,
+                                  enabled: capabilities.prealerts,
+                                  onTap: () =>
+                                      context.push(AppRoutes.newPrealert),
                                 ),
-                              ],
+                                leadHint: 'crear_prealerta_pista'.tr(),
+                                actions: _secondaryActions(
+                                  context,
+                                  capabilities,
+                                ),
+                              ),
                             ),
                           ),
                           if (capabilities.points) ...[
@@ -398,37 +401,44 @@ class _DashboardContentState extends State<_DashboardContent> {
             ],
           );
 
-          return NotificationListener<ScrollNotification>(
-            onNotification: _onScroll,
-            child: Stack(
-              children: [
-                list,
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: ValueListenableBuilder<double>(
-                    valueListenable: _collapse,
-                    builder: (context, progress, child) => IgnorePointer(
-                      ignoring: progress < 1,
-                      child: Opacity(
-                        opacity: progress,
-                        // Slides the last few points into place so the bar
-                        // arrives rather than blinking on.
-                        child: Transform.translate(
-                          offset: Offset(0, (progress - 1) * 8),
-                          child: child,
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              if (_viewport != constraints.maxHeight) {
+                _viewport = constraints.maxHeight;
+                _measureRoom();
+              }
+              return NotificationListener<ScrollNotification>(
+                onNotification: _onScroll,
+                child: Stack(
+                  children: [
+                    list,
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable: _collapsed,
+                        builder: (context, collapsed, child) => IgnorePointer(
+                          ignoring: !collapsed,
+                          child: AnimatedOpacity(
+                            opacity: collapsed ? 1 : 0,
+                            duration: brandMotion(
+                              context,
+                              const Duration(milliseconds: 140),
+                            ),
+                            child: child,
+                          ),
+                        ),
+                        child: ScreenHeader.tab(
+                          title: _firstName(userProfile),
+                          trailing: actions,
                         ),
                       ),
                     ),
-                    child: ScreenHeader.tab(
-                      title: _firstName(userProfile),
-                      trailing: actions,
-                    ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
+              );
+            },
           );
         },
       ),
@@ -465,34 +475,43 @@ class _DashboardContentState extends State<_DashboardContent> {
       .where((package) => package.retiroNotificado)
       .toList(growable: false);
 
-  /// Vertical space the quick actions may take on the first screen.
-  ///
-  /// Budgeted rather than measured: every piece that outranks them declares its
-  /// own height, so the answer is known while building instead of after a
-  /// layout pass, and it cannot oscillate. A short answer only folds the rows
-  /// behind a button — nothing is lost either way.
-  double _roomForSecondaryActions(
-    BuildContext context, {
-    required List<({Recepcion package, PackageStage stage})> groups,
-    required bool hasBanner,
-    required bool hasPrimaryAction,
-  }) {
-    final stages = groups.map((entry) => entry.stage).toSet();
-    final width = MediaQuery.sizeOf(context).width - BrandSpace.lg * 2;
-    final reserved = MediaQuery.paddingOf(context).top +
-        ScreenHeader.tabBandHeight +
-        HomeStatusCard.heightFor(
-          stageCount: stages.length + (_pickupNotified.isEmpty ? 0 : 1),
-          withActions: stages.contains(PackageStage.disponible),
-          bannerHeight: hasBanner ? expectedBannerHeight(context, width) : 0,
-        ) +
-        BrandTabBar.height +
-        // Section label and the air around it.
-        44 +
-        // Creating a pre-alert stays outside the secondary actions.
-        (hasPrimaryAction ? QuickActionList.heightFor(1) : 0);
-    return MediaQuery.sizeOf(context).height - reserved;
+  /// Everything the customer can start from home besides a pre-alert. What a
+  /// courier does not offer is left out rather than shown disabled.
+  List<QuickAction> _secondaryActions(
+    BuildContext context,
+    BrandCapabilities capabilities,
+  ) {
+    return [
+      QuickAction(
+        label: _oneLine('ver_prealertas'),
+        shortLabel: 'prealertas'.tr(),
+        icon: BrandIcons.receptions,
+        enabled: capabilities.prealerts,
+        onTap: () => context.push(AppRoutes.prealert),
+      ),
+      QuickAction(
+        label: _oneLine('rastrear_paquete'),
+        shortLabel: 'rastrear'.tr(),
+        icon: BrandIcons.track,
+        onTap: () => context.push(AppRoutes.tracking),
+      ),
+      QuickAction(
+        label: _oneLine('consulta_historica'),
+        shortLabel: 'historial'.tr(),
+        icon: BrandIcons.history,
+        onTap: () => context.push(AppRoutes.history),
+      ),
+      QuickAction(
+        label: _oneLine('ver_estado_cuenta'),
+        icon: BrandIcons.missingInvoice,
+        enabled: capabilities.accountStatement,
+        onTap: () => context.push(AppRoutes.accountStatement),
+      ),
+    ];
   }
+
+  /// These labels carry a line break from when they sat inside square buttons.
+  static String _oneLine(String key) => key.tr().replaceAll('\n', ' ');
 
   /// The home card: the count, then every state that holds a package.
   ///

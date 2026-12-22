@@ -10,7 +10,6 @@ import '../theme/brand_config.dart';
 import '../theme/brand_tokens.dart';
 import 'brand_foundations.dart';
 import 'content_components.dart';
-import 'core_components.dart';
 
 /// Presents [child] as a modal sheet with the brand scrim and corner radius.
 Future<T?> showBrandSheet<T>(
@@ -640,6 +639,7 @@ class AccountSwitcher extends StatefulWidget {
     required this.onSelect,
     required this.onDelete,
     required this.onAdd,
+    required this.onSignOut,
     this.onEdit,
   });
 
@@ -648,6 +648,7 @@ class AccountSwitcher extends StatefulWidget {
   final ValueChanged<UserAccount> onSelect;
   final ValueChanged<UserAccount> onDelete;
   final VoidCallback onAdd;
+  final VoidCallback onSignOut;
   final ValueChanged<UserAccount>? onEdit;
 
   @override
@@ -682,22 +683,25 @@ class _AccountSwitcherState extends State<AccountSwitcher> {
               setState(() => _pendingDelete = null);
             },
           ),
-        // One action, because it is one flow: both signing in with another
-        // account and signing out release the current session.
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: DottedBorderBox(
-            child: TextButton(
-              onPressed: widget.onAdd,
-              style: TextButton.styleFrom(
-                foregroundColor: tokens.primary,
-                minimumSize: const Size(44, 44),
-                padding: const EdgeInsets.symmetric(vertical: BrandSpace.sm),
-                textStyle: tokens.body(13, weight: FontWeight.w700),
-              ),
-              child: Text('cambiar_cuenta_o_cerrar_session'.tr()),
-            ),
+        // Both release the current session and land on the login screen, but
+        // the customer comes here wanting one or the other.
+        const SizedBox(height: BrandSpace.xxs),
+        BrandOutlineButton(
+          label: 'agregar_cuenta'.tr(),
+          fontSize: 15,
+          icon: Icon(Icons.person_add_alt_1_outlined,
+              size: 20, color: tokens.text),
+          onPressed: widget.onAdd,
+        ),
+        TextButton.icon(
+          onPressed: widget.onSignOut,
+          style: TextButton.styleFrom(
+            foregroundColor: tokens.readableMuted(tokens.surface),
+            minimumSize: const Size(44, 48),
+            textStyle: tokens.body(15, weight: FontWeight.w600),
           ),
+          icon: const Icon(Icons.logout_rounded, size: 20),
+          label: Text('cerrar_session'.tr()),
         ),
       ],
     );
@@ -1067,6 +1071,8 @@ class CarnetQR extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.brand;
+    // Scanners expect dark on white, so the dark theme does not invert it.
+    final paper = tokens.logoBackdrop;
     return Semantics(
       label: accountCode,
       image: true,
@@ -1075,87 +1081,21 @@ class CarnetQR extends StatelessWidget {
         height: 150,
         padding: const EdgeInsets.all(BrandSpace.sm),
         decoration: BoxDecoration(
-          color: tokens.surface,
+          color: paper,
           borderRadius: BorderRadius.circular(BrandShape.qr),
         ),
         child: BarcodeWidget(
           barcode: Barcode.qrCode(),
           data: accountCode,
           drawText: false,
-          color: tokens.text,
-          backgroundColor: tokens.surface,
+          color: tokens.accessibleForeground(
+            paper,
+            preferred: tokens.text,
+            minimumContrast: 7,
+          ),
+          backgroundColor: paper,
         ),
       ),
     );
   }
-}
-
-/// Quick actions that step aside when the screen is busy.
-///
-/// The packages card, the banner and the tab bar own the first screen; these
-/// are secondary by definition, so when what is left will not hold the rows
-/// they fold into one button that opens them in a sheet. The rows themselves
-/// never shrink or reflow — they are either there or behind the button.
-class AdaptiveQuickActions extends StatelessWidget {
-  const AdaptiveQuickActions({
-    super.key,
-    required this.actions,
-    required this.room,
-  });
-
-  final List<QuickAction> actions;
-
-  /// Vertical space left on the first screen once everything that must stay
-  /// visible has taken its share.
-  final double room;
-
-  @override
-  Widget build(BuildContext context) {
-    final visible = actions.where((action) => action.enabled).toList();
-    if (visible.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    if (room >= QuickActionList.heightFor(visible.length)) {
-      return QuickActionList(actions: visible);
-    }
-    return BrandOutlineButton(
-      label: 'mas_acciones'.tr(),
-      icon: const Icon(Icons.grid_view_rounded, size: 18),
-      // Scroll-controlled on purpose: this only folds on short screens, which
-      // are exactly the ones where the list would not fit the sheet either.
-      onPressed: () => showBrandSheet<void>(
-        context,
-        scrollable: true,
-        child: _QuickActionSheet(actions: visible),
-      ),
-    );
-  }
-}
-
-class _QuickActionSheet extends StatelessWidget {
-  const _QuickActionSheet({required this.actions});
-
-  final List<QuickAction> actions;
-
-  @override
-  Widget build(BuildContext context) => BrandSheet(
-        title: 'mas_acciones'.tr(),
-        maxHeightFactor: 0.7,
-        children: [
-          QuickActionList(
-            actions: [
-              for (final action in actions)
-                QuickAction(
-                  label: action.label,
-                  icon: action.icon,
-                  enabled: action.enabled,
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    action.onTap();
-                  },
-                ),
-            ],
-          ),
-        ],
-      );
 }

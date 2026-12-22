@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
@@ -6,6 +8,7 @@ import '../services/model/recepcion.dart';
 import '../theme/brand_config.dart';
 import '../theme/brand_tokens.dart';
 import 'brand_foundations.dart';
+import 'motion_components.dart';
 
 final _missingInvoiceLabel = RegExp(
   r'\b(?:retenid[oa]s?|on hold|sin factura|invoice missing)\b',
@@ -90,50 +93,52 @@ class BrandHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.brand;
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(
-        bottom: Radius.circular(BrandShape.headerSkirt),
-      ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: const Alignment(-0.75, -1),
-            end: const Alignment(0.75, 1),
-            colors: [tokens.primary, tokens.headerGradientEnd],
-          ),
+    return BrandStatusBar(
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(
+          bottom: Radius.circular(BrandShape.headerSkirt),
         ),
-        child: Stack(
-          children: [
-            Positioned(
-              top: -70,
-              right: -50,
-              child: _Disc(size: 200, color: tokens.headerOverlay(0.12)),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: const Alignment(-0.75, -1),
+              end: const Alignment(0.75, 1),
+              colors: [tokens.primary, tokens.headerGradientEnd],
             ),
-            Positioned(
-              bottom: -90,
-              left: -40,
-              child: _Disc(size: 190, color: tokens.headerOverlay(0.08)),
-            ),
-            SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  BrandSpace.lg,
-                  BrandSpace.md,
-                  BrandSpace.lg,
-                  44,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(child: _identity(tokens)),
-                    const SizedBox(width: BrandSpace.xs),
-                    _actions(tokens),
-                  ],
+          ),
+          child: Stack(
+            children: [
+              Positioned(
+                top: -70,
+                right: -50,
+                child: _Disc(size: 200, color: tokens.headerOverlay(0.12)),
+              ),
+              Positioned(
+                bottom: -90,
+                left: -40,
+                child: _Disc(size: 190, color: tokens.headerOverlay(0.08)),
+              ),
+              SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    BrandSpace.lg,
+                    BrandSpace.md,
+                    BrandSpace.lg,
+                    44,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(child: _identity(tokens)),
+                      const SizedBox(width: BrandSpace.xs),
+                      _actions(tokens),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -568,113 +573,116 @@ class _ScreenHeaderState extends State<ScreenHeader> {
         BrandSpace.xs -
         BrandSpace.xxs -
         ScreenHeader._skirtSlack;
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(
-        bottom: Radius.circular(BrandShape.headerSkirt),
-      ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: const Alignment(-0.75, -1),
-            end: const Alignment(0.75, 1),
-            colors: [tokens.primary, tokens.headerGradientEnd],
-          ),
+    return BrandStatusBar(
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(
+          bottom: Radius.circular(BrandShape.headerSkirt),
         ),
-        child: Stack(
-          children: [
-            // Same two discs as the home header, sunk further past the edges so
-            // a band this short shows the curve of each rather than the whole
-            // circle.
-            Positioned(
-              top: -110,
-              right: -50,
-              child: _Disc(size: 200, color: tokens.headerOverlay(0.12)),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: const Alignment(-0.75, -1),
+              end: const Alignment(0.75, 1),
+              colors: [tokens.primary, tokens.headerGradientEnd],
             ),
-            Positioned(
-              bottom: -130,
-              left: -40,
-              child: _Disc(size: 190, color: tokens.headerOverlay(0.08)),
-            ),
-            // Transparent so the gradient shows through, and present so the
-            // search button still has a Material to ink over.
-            Material(
-              type: MaterialType.transparency,
-              child: SafeArea(
-                bottom: false,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        BrandSpace.lg,
-                        BrandSpace.xs,
-                        BrandSpace.lg,
-                        BrandSpace.xxs + ScreenHeader._skirtSlack,
-                      ),
-                      // Pinned so a Material icon button cannot stretch the row past
-                      // what preferredSize reserved.
-                      child: SizedBox(
-                        height: rowHeight,
-                        child: Row(
-                          children: [
-                            if (onBack != null) ...[
-                              Semantics(
-                                button: true,
-                                label: 'atras'.tr(),
-                                child: GestureDetector(
-                                  onTap: onBack,
-                                  behavior: HitTestBehavior.opaque,
-                                  child: SizedBox(
-                                    width: 44,
-                                    height: 44,
-                                    child: Icon(
-                                      Icons.arrow_back_ios_new,
-                                      size: 20,
-                                      color: tokens.onPrimary,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: BrandSpace.xxs),
-                            ],
-                            Expanded(
-                              child: _searching
-                                  ? _SearchField(
-                                      controller: _searchController,
-                                      focusNode: _searchFocus,
-                                      hint: widget.searchHint ?? 'buscar'.tr(),
-                                      onChanged: widget.onSearchChanged!,
-                                    )
-                                  : Text(
-                                      widget.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: tokens.head(
-                                        widget.titleSize,
+          ),
+          child: Stack(
+            children: [
+              // Same two discs as the home header, sunk further past the edges so
+              // a band this short shows the curve of each rather than the whole
+              // circle.
+              Positioned(
+                top: -110,
+                right: -50,
+                child: _Disc(size: 200, color: tokens.headerOverlay(0.12)),
+              ),
+              Positioned(
+                bottom: -130,
+                left: -40,
+                child: _Disc(size: 190, color: tokens.headerOverlay(0.08)),
+              ),
+              // Transparent so the gradient shows through, and present so the
+              // search button still has a Material to ink over.
+              Material(
+                type: MaterialType.transparency,
+                child: SafeArea(
+                  bottom: false,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          BrandSpace.lg,
+                          BrandSpace.xs,
+                          BrandSpace.lg,
+                          BrandSpace.xxs + ScreenHeader._skirtSlack,
+                        ),
+                        // Pinned so a Material icon button cannot stretch the row past
+                        // what preferredSize reserved.
+                        child: SizedBox(
+                          height: rowHeight,
+                          child: Row(
+                            children: [
+                              if (onBack != null) ...[
+                                Semantics(
+                                  button: true,
+                                  label: 'atras'.tr(),
+                                  child: GestureDetector(
+                                    onTap: onBack,
+                                    behavior: HitTestBehavior.opaque,
+                                    child: SizedBox(
+                                      width: 44,
+                                      height: 44,
+                                      child: Icon(
+                                        Icons.arrow_back_ios_new,
+                                        size: 20,
                                         color: tokens.onPrimary,
                                       ),
                                     ),
-                            ),
-                            if (widget.onSearchChanged != null)
-                              IconButton(
-                                onPressed:
-                                    _searching ? _closeSearch : _openSearch,
-                                icon: Icon(
-                                  _searching ? Icons.close : Icons.search,
-                                  color: tokens.onPrimary,
+                                  ),
                                 ),
-                                tooltip: 'buscar'.tr(),
+                                const SizedBox(width: BrandSpace.xxs),
+                              ],
+                              Expanded(
+                                child: _searching
+                                    ? _SearchField(
+                                        controller: _searchController,
+                                        focusNode: _searchFocus,
+                                        hint:
+                                            widget.searchHint ?? 'buscar'.tr(),
+                                        onChanged: widget.onSearchChanged!,
+                                      )
+                                    : Text(
+                                        widget.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: tokens.head(
+                                          widget.titleSize,
+                                          color: tokens.onPrimary,
+                                        ),
+                                      ),
                               ),
-                            if (trailing != null && !_searching) trailing,
-                          ],
+                              if (widget.onSearchChanged != null)
+                                IconButton(
+                                  onPressed:
+                                      _searching ? _closeSearch : _openSearch,
+                                  icon: Icon(
+                                    _searching ? Icons.close : Icons.search,
+                                    color: tokens.onPrimary,
+                                  ),
+                                  tooltip: 'buscar'.tr(),
+                                ),
+                              if (trailing != null && !_searching) trailing,
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -809,27 +817,9 @@ class BrandTabBar extends StatelessWidget {
               ),
               child: SizedBox(
                 height: _rowHeight,
-                child: Row(
-                  children: [
-                    for (var slot = 0; slot < modules.length; slot++)
-                      Expanded(
-                        key: ValueKey('brand-tab-slot-$slot'),
-                        child: slot == homeIndex
-                            ? Center(
-                                child: _HomeButton(
-                                  selected: slot == index,
-                                  logoMark: logoMark,
-                                  logoMarkTint: logoMarkTint,
-                                  onTap: () => onTap(slot),
-                                ),
-                              )
-                            : _TabButton(
-                                module: modules[slot],
-                                selected: slot == index,
-                                onTap: () => onTap(slot),
-                              ),
-                      ),
-                  ],
+                child: LayoutBuilder(
+                  builder: (context, inner) =>
+                      _slots(context, inner.maxWidth, homeIndex),
                 ),
               ),
             );
@@ -851,6 +841,60 @@ class BrandTabBar extends StatelessWidget {
       ),
     );
   }
+
+  /// Equal slots, with a soft block that slides behind the open glyph.
+  Widget _slots(BuildContext context, double width, int homeIndex) {
+    final tokens = context.brand;
+    final slotWidth = width / modules.length;
+    final pillWidth = math.min(slotWidth, _rowHeight);
+    final duration = brandMotion(context, const Duration(milliseconds: 280));
+    return Stack(
+      children: [
+        AnimatedPositioned(
+          duration: duration,
+          curve: Curves.easeOutCubic,
+          left: slotWidth * index + (slotWidth - pillWidth) / 2,
+          width: pillWidth,
+          top: 0,
+          bottom: 0,
+          // Home has its own ring, so the block fades away behind it.
+          child: AnimatedOpacity(
+            duration: duration,
+            opacity: index == homeIndex ? 0 : 1,
+            child: DecoratedBox(
+              key: const ValueKey('brand-tab-pill'),
+              decoration: BoxDecoration(
+                color: tokens.softAccentPair(tokens.primary).background,
+                borderRadius: BorderRadius.circular(BrandShape.tabPill),
+              ),
+            ),
+          ),
+        ),
+        Row(
+          children: [
+            for (var slot = 0; slot < modules.length; slot++)
+              Expanded(
+                key: ValueKey('brand-tab-slot-$slot'),
+                child: slot == homeIndex
+                    ? Center(
+                        child: _HomeButton(
+                          selected: slot == index,
+                          logoMark: logoMark,
+                          logoMarkTint: logoMarkTint,
+                          onTap: () => onTap(slot),
+                        ),
+                      )
+                    : _TabButton(
+                        module: modules[slot],
+                        selected: slot == index,
+                        onTap: () => onTap(slot),
+                      ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 class _TabButton extends StatelessWidget {
@@ -868,16 +912,15 @@ class _TabButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.brand;
     final color = selected
-        ? tokens.accessibleForeground(
-            tokens.surface,
-            preferred: tokens.primary,
-            minimumContrast: 3,
-          )
-        : tokens.textMuted;
+        ? tokens.softAccentPair(tokens.primary).foreground
+        : tokens.readableMuted(tokens.surface);
+    const size = BrandTabBar._destinationGlyphSize;
     return Semantics(
       button: true,
       selected: selected,
       label: _tabLabel(module),
+      excludeSemantics: true,
+      onTap: onTap,
       child: InkResponse(
         onTap: onTap,
         radius: 32,
@@ -885,15 +928,8 @@ class _TabButton extends StatelessWidget {
           height: BrandTabBar._rowHeight,
           child: Center(
             child: module == TabModule.more
-                ? BrandMoreGlyph(
-                    color: color,
-                    size: BrandTabBar._destinationGlyphSize,
-                  )
-                : BrandGlyph(
-                    _tabGlyph(module),
-                    color: color,
-                    size: BrandTabBar._destinationGlyphSize,
-                  ),
+                ? BrandMoreGlyph(color: color, size: size)
+                : BrandGlyph(_tabGlyph(module), color: color, size: size),
           ),
         ),
       ),
@@ -914,6 +950,8 @@ class _HomeButton extends StatelessWidget {
   final Color? logoMarkTint;
   final VoidCallback onTap;
 
+  static const _size = 52.0;
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.brand;
@@ -924,8 +962,8 @@ class _HomeButton extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          width: 52,
-          height: 52,
+          width: _size,
+          height: _size,
           alignment: Alignment.center,
           padding: const EdgeInsets.all(5),
           decoration: BoxDecoration(
@@ -971,9 +1009,13 @@ class QuickAction {
     required this.icon,
     required this.onTap,
     this.enabled = true,
-  });
+    String? shortLabel,
+  }) : tileLabel = shortLabel ?? label;
 
   final String label;
+
+  /// What the action is called where a tile leaves no room for [label].
+  final String tileLabel;
 
   /// Path of the brand glyph rendered as a tinted mask.
   final String icon;
@@ -990,14 +1032,6 @@ class QuickActionList extends StatelessWidget {
   const QuickActionList({super.key, required this.actions});
 
   final List<QuickAction> actions;
-
-  /// Height one row takes, margin included.
-  static const double rowHeight =
-      BrandActionGlyph.boxSize + 7 * 2 + BrandSpace.xs;
-
-  /// Room this list needs for [count] rows, so a layout can decide whether to
-  /// show them or fold them behind a single button.
-  static double heightFor(int count) => count * rowHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -1143,12 +1177,8 @@ class StatusBadge extends StatelessWidget {
     return tokens.surfaceAlt;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.brand;
-    final fill = _fill(tokens);
-    final neutral = fill == tokens.surfaceAlt;
-
+  /// The state in words, as every screen must say it.
+  String get text {
     final sourceLabel = label?.trim() ?? '';
     final prematureAvailability = !available &&
         stage != PackageStage.disponible &&
@@ -1158,7 +1188,14 @@ class StatusBadge extends StatelessWidget {
         !(available &&
             (retained || _missingInvoiceLabel.hasMatch(sourceLabel))) &&
         sourceLabel.isNotEmpty;
-    final text = useLabel ? _packageStatusLabel(sourceLabel) : labelKey.tr();
+    return useLabel ? _packageStatusLabel(sourceLabel) : labelKey.tr();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.brand;
+    final fill = _fill(tokens);
+    final neutral = fill == tokens.surfaceAlt;
 
     if (_soft) {
       final accent = neutral ? tokens.textMuted : fill;
@@ -1240,70 +1277,158 @@ class MacroStepper extends StatelessWidget {
     PackageStage.disponible,
   ];
 
+  static const _circle = 44.0;
+  static const _labelSize = 12.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final delivered = stage == PackageStage.entregado;
+    final active = delivered ? 3 : stage.index;
+    return LayoutBuilder(builder: (context, constraints) {
+      final largeText = MediaQuery.textScalerOf(context).scale(_labelSize) > 16;
+      final inline = !largeText && constraints.maxWidth >= 280;
+      return TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: active.toDouble()),
+        duration: brandMotion(
+          context,
+          Duration(milliseconds: 300 + 250 * active),
+        ),
+        curve: Curves.easeInOutCubic,
+        builder: (context, reached, _) {
+          Widget step(int index) => Expanded(
+                child: _MacroStep(
+                  glyph: _glyphs[index],
+                  label: (index == 3 && delivered
+                          ? PackageStage.entregado.labelKey
+                          : _stages[index].labelKey)
+                      .tr(),
+                  // The circle fills as the line arrives, not after it.
+                  filled: index == 0
+                      ? 1
+                      : ((reached - index) * 4 + 1).clamp(0.0, 1.0),
+                  current: index == active,
+                  success: index == 3 && delivered,
+                ),
+              );
+          if (inline) {
+            return Stack(
+              children: [
+                Positioned(
+                  top: _circle / 2 - 2,
+                  left: constraints.maxWidth / 8,
+                  right: constraints.maxWidth / 8,
+                  child: _JourneyLine(progress: reached / 3),
+                ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [for (var i = 0; i < 4; i++) step(i)],
+                ),
+              ],
+            );
+          }
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final row in const [0, 2]) ...[
+                if (row > 0) const SizedBox(height: BrandSpace.md),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [step(row), step(row + 1)],
+                ),
+              ],
+            ],
+          );
+        },
+      );
+    });
+  }
+}
+
+/// The road between the four steps, filled up to where the package is.
+class _JourneyLine extends StatelessWidget {
+  const _JourneyLine({required this.progress});
+
+  final double progress;
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.brand;
-    final delivered = stage == PackageStage.entregado;
-    final active = delivered ? 3 : stage.index;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      child: LayoutBuilder(builder: (context, constraints) {
-        final largeText = MediaQuery.textScalerOf(context).scale(9) > 12;
-        final columns = largeText || constraints.maxWidth < 280 ? 2 : 4;
-        return Column(mainAxisSize: MainAxisSize.min, children: [
-          for (var row = 0; row < 4 ~/ columns; row++) ...[
-            if (row > 0) const SizedBox(height: BrandSpace.md),
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              for (var index = row * columns;
-                  index < (row + 1) * columns;
-                  index++)
-                Expanded(
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: index > active
-                              ? tokens.surfaceAlt
-                              : (index == 3 && delivered
-                                  ? tokens.success
-                                  : tokens.primary),
-                        ),
-                        child: BrandGlyph(
-                          _glyphs[index],
-                          size: 22,
-                          color: index > active
-                              ? tokens.textMuted
-                              : tokens.onAccent(
-                                  index == 3 && delivered
-                                      ? tokens.success
-                                      : tokens.primary,
-                                ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        (index == 3 && delivered
-                                ? PackageStage.entregado.labelKey
-                                : _stages[index].labelKey)
-                            .tr(),
-                        textAlign: TextAlign.center,
-                        style: tokens.body(
-                          9,
-                          weight: FontWeight.w600,
-                          color: tokens.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ]),
-          ],
-        ]);
-      }),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(BrandShape.rail),
+      child: SizedBox(
+        height: 4,
+        child: ColoredBox(
+          color: tokens.border,
+          child: FractionallySizedBox(
+            alignment: AlignmentDirectional.centerStart,
+            widthFactor: progress.clamp(0.0, 1.0),
+            child: ColoredBox(color: tokens.primary),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MacroStep extends StatelessWidget {
+  const _MacroStep({
+    required this.glyph,
+    required this.label,
+    required this.filled,
+    required this.current,
+    required this.success,
+  });
+
+  final String glyph;
+  final String label;
+
+  /// From 0, still ahead, to 1, reached.
+  final double filled;
+  final bool current;
+  final bool success;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.brand;
+    final accent = success ? tokens.success : tokens.primary;
+    return Column(
+      children: [
+        Container(
+          width: MacroStepper._circle,
+          height: MacroStepper._circle,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: Color.lerp(tokens.surfaceAlt, accent, filled),
+            boxShadow: current
+                ? [
+                    BoxShadow(
+                      color: tokens.timelineGlow(accent),
+                      spreadRadius: 6 * filled,
+                    ),
+                  ]
+                : null,
+          ),
+          child: BrandGlyph(
+            glyph,
+            size: 25,
+            color: filled > 0.5
+                ? tokens.onAccent(accent)
+                : tokens.readableMuted(tokens.surfaceAlt),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: tokens.body(
+            MacroStepper._labelSize,
+            weight: current ? FontWeight.w700 : FontWeight.w500,
+            color: current ? tokens.text : tokens.readableMuted(tokens.surface),
+            height: 1.2,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1515,6 +1640,29 @@ class TrackingLine extends StatelessWidget {
   }
 }
 
+/// Says a backend date the way a person would.
+///
+/// Every brand answers with `2026.12.21 | 05:18:26 PM` or only its first half.
+/// Anything else is shown as it came, because a wrong date is worse than an
+/// ugly one.
+String readableDate(BuildContext context, String source) {
+  final parts = source.split('|').map((part) => part.trim()).toList();
+  final day = DateFormat('yyyy.MM.dd', 'en_US').tryParseStrict(parts.first);
+  if (day == null || parts.length > 2) {
+    return source;
+  }
+  final locale = Localizations.localeOf(context).toLanguageTag();
+  final date = DateFormat.yMMMd(locale).format(day);
+  if (parts.length == 1) {
+    return date;
+  }
+  final time = DateFormat('hh:mm:ss a', 'en_US').tryParseStrict(parts.last) ??
+      DateFormat('hh:mm a', 'en_US').tryParseStrict(parts.last);
+  return time == null
+      ? source
+      : '$date · ${DateFormat('h:mm a', locale).format(time)}';
+}
+
 /// Vertical event rail; the newest event carries the accent glow.
 class EventTimeline extends StatelessWidget {
   const EventTimeline({
@@ -1524,6 +1672,7 @@ class EventTimeline extends StatelessWidget {
     this.retained = false,
     this.dotSize = 14,
     this.spacing = 20,
+    this.revealAfter,
   });
 
   final List<Historia> events;
@@ -1531,6 +1680,9 @@ class EventTimeline extends StatelessWidget {
   final bool retained;
   final double dotSize;
   final double spacing;
+
+  /// When set, the events come in one after the other once this has passed.
+  final Duration? revealAfter;
 
   @override
   Widget build(BuildContext context) {
@@ -1543,44 +1695,65 @@ class EventTimeline extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (var index = 0; index < sorted.length; index++)
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _TimelineRail(
-                  accent: accent,
-                  first: index == 0,
-                  last: index == sorted.length - 1,
-                  dotSize: dotSize,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(bottom: spacing),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          sorted[index].nombreEstatus.isEmpty
-                              ? sorted[index].ciudad
-                              : sorted[index].nombreEstatus,
-                          style: index == 0
-                              ? tokens.body(15, weight: FontWeight.w700)
-                              : tokens.body(14, weight: FontWeight.w500),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          sorted[index].fecha,
-                          style: tokens.body(11, color: tokens.textMuted),
-                        ),
-                      ],
+          if (revealAfter case final start?)
+            BrandManifestReveal(
+              delay: start + Duration(milliseconds: 70 * math.min(index, 6)),
+              child: _event(context, sorted, index, accent),
+            )
+          else
+            _event(context, sorted, index, accent),
+      ],
+    );
+  }
+
+  Widget _event(
+    BuildContext context,
+    List<Historia> sorted,
+    int index,
+    Color accent,
+  ) {
+    final tokens = context.brand;
+    final event = sorted[index];
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _TimelineRail(
+            accent: accent,
+            first: index == 0,
+            last: index == sorted.length - 1,
+            dotSize: dotSize,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: spacing),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    (event.nombreEstatus.isEmpty
+                            ? event.ciudad
+                            : event.nombreEstatus)
+                        .trim(),
+                    style: index == 0
+                        ? tokens.body(16, weight: FontWeight.w700)
+                        : tokens.body(15, weight: FontWeight.w500),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    readableDate(context, event.fecha),
+                    style: tokens.body(
+                      13,
+                      color: tokens.readableMuted(tokens.bg),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-      ],
+        ],
+      ),
     );
   }
 }

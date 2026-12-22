@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:icourier/design_system/content_components.dart';
 import 'package:icourier/design_system/overlay_components.dart';
 import 'package:icourier/services/model/sucursal.dart';
+import 'package:icourier/theme/brand_tokens.dart';
 
 import '../helpers/brand_test_app.dart';
 
@@ -81,8 +82,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Abierto'), findsOneWidget);
+      expect(
+        find.textContaining(RegExp(r'Abierto · cierra 5:00\s?PM')),
+        findsOneWidget,
+      );
       expect(find.text('Lunes a viernes · 8:00–17:00'), findsNothing);
+      // The number waits in the sheet, next to the button that dials it.
+      expect(find.text('809-000-0000'), findsNothing);
     });
 
     testWidgets('prints the schedule verbatim when it cannot be read',
@@ -117,12 +123,20 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Sucursal predeterminada'), findsOneWidget);
+      // On screen the tint says it alone.
+      expect(find.text('Tu sucursal'), findsNothing);
+      final row = find.byType(BranchRow);
+      final tint = tester
+          .widget<Material>(
+            find.descendant(of: row, matching: find.byType(Material)).first,
+          )
+          .color;
+      expect(tint, isNot(tester.element(row).brand.surface));
       expect(
         tester
             .getSemantics(find.byType(BranchRow))
             .label
-            .contains('Sucursal predeterminada'),
+            .contains('Tu sucursal'),
         isTrue,
       );
     });
@@ -185,7 +199,7 @@ void main() {
     });
   });
 
-  group('BranchList', () {
+  group('BrandList', () {
     testWidgets('survives a doubled text scale and a long name',
         (tester) async {
       final long = Sucursal(
@@ -216,7 +230,7 @@ void main() {
           // has to fit into. Width is where a name, a badge and a control
           // compete, and that is what this pins.
           child: SingleChildScrollView(
-            child: BranchList(
+            child: BrandList(
               children: [
                 BranchRow(
                     branch: long,
@@ -238,7 +252,7 @@ void main() {
       await tester.pumpWidget(
         brandTestApp(
           config: loadTestBrand('fixocargo'),
-          child: BranchList(
+          child: BrandList(
             children: [
               BranchRow(branch: branchWith(''), at: openHour),
               BranchRow(branch: branchWith(''), at: openHour),

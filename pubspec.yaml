@@ -207,6 +207,11 @@ flutter:
     - images/calculadora.svg
     - images/servicios.svg
     - images/preguntas.svg
+    - images/menu_noticias.svg
+    - images/menu_preguntas.svg
+    - images/menu_nosotros.svg
+    - images/menu_servicio_cliente.svg
+    - images/menu_soporte.svg
     - images/arroba.svg
     - images/usps.png
     - images/ups.png

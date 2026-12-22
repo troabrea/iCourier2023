@@ -6,7 +6,7 @@ import 'package:icourier/apps/appinfo.dart';
 import 'package:icourier/apps/bmcargo/appinfo_bmcargo.dart';
 import 'package:icourier/calculadora/calculadora.dart';
 import 'package:icourier/design_system/calculator_components.dart';
-import 'package:icourier/design_system/motion_components.dart';
+import 'package:icourier/design_system/brand_foundations.dart';
 import 'package:icourier/services/app_events.dart';
 import 'package:icourier/services/courier_service.dart';
 import 'package:icourier/services/model/calculadora_model.dart';
@@ -52,7 +52,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Estime el costo de sus paquetes usando nuestra calculadora.'),
+      find.text('Calcular Envío'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
@@ -68,7 +68,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Total Estimado de Flete'), findsOneWidget);
-    expect(find.text('RD\$28.00'), findsWidgets);
+    expect(find.text('RD\$28.00'), findsOneWidget);
+    // The form folded into one line and took the keyboard's place with it.
+    expect(fields, findsNothing);
+    expect(
+      find.text('2.5 lb · US\$100.00 · Aéreo estándar'),
+      findsOneWidget,
+    );
+    expect(find.byType(ConceptTable), findsNothing);
+    await expectLater(
+      find.byType(CalculadoraPage),
+      matchesGoldenFile('goldens/calculadora_resultado.png'),
+    );
+
+    await tester.tap(find.text('Ver detalle'));
+    await tester.pumpAndSettle();
     expect(
       find.descendant(
         of: find.byType(ConceptTable),
@@ -86,17 +100,62 @@ void main() {
     expect(tester.takeException(), isNull);
     await expectLater(
       find.byType(CalculadoraPage),
-      matchesGoldenFile('goldens/calculadora_resultado.png'),
+      matchesGoldenFile('goldens/calculadora_detalle.png'),
     );
 
-    await tester.enterText(fields.at(0), '3');
+    await tester.tap(find.text('Editar'));
     await tester.pumpAndSettle();
 
     expect(find.text('Total Estimado de Flete'), findsNothing);
     expect(
-      find.text('Estime el costo de sus paquetes usando nuestra calculadora.'),
+      find.text('Calcular Envío'),
       findsOneWidget,
     );
+    // Coming back to edit keeps what was typed.
+    expect(find.text('2,50'), findsOneWidget);
+    expect(find.text('100.00'), findsOneWidget);
+  });
+
+  testWidgets('con el teclado abierto el botón sigue a la vista',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      brandTestApp(
+        config: GetIt.I<BrandConfig>(),
+        child: const CalculadoraPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).at(0), '3');
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .getRect(find.widgetWithText(FilledButton, 'Calcular Envío'))
+          .bottom,
+      lessThanOrEqualTo(420),
+    );
+  });
+
+  testWidgets('un peso inválido avisa dentro del formulario', (tester) async {
+    await tester.pumpWidget(
+      brandTestApp(
+        config: GetIt.I<BrandConfig>(),
+        child: const CalculadoraPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), '0');
+    await tester.tap(find.text('Calcular Envío'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Ingresa un peso de al menos'), findsOneWidget);
+    expect(find.byType(TextField), findsNWidgets(2));
+    expect(find.text('Total Estimado de Flete'), findsNothing);
   });
 
   testWidgets('FOB formats on blur and selects its editable value on focus', (
@@ -124,6 +183,8 @@ void main() {
 
     await tester.enterText(fields.at(1), '1234.5');
     await tester.tap(find.text('Calcular Envío'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Editar'));
     await tester.pumpAndSettle();
 
     expect(fobController().text, '1,234.50');
@@ -159,12 +220,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final actionArea = tester.getSize(find.byType(BrandManifestReveal).at(1));
+    expect(find.byType(ProductSelector<Producto>), findsNothing);
+    final form = tester.getSize(find.byType(BrandCard));
     final button = tester.getSize(
       find.widgetWithText(FilledButton, 'Calcular Envío'),
     );
 
-    expect(button.width, actionArea.width);
+    expect(button.width, closeTo(form.width - 2 * BrandSpace.md, 2));
     await expectLater(
       find.byType(CalculadoraPage),
       matchesGoldenFile('goldens/calculadora_sin_selector.png'),

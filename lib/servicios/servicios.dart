@@ -36,7 +36,7 @@ class _ServiciosPageState extends State<ServiciosPage> {
   late final ServiciosBloc _bloc;
   String _query = '';
 
-  /// Glyphs cycle through the service icon set so each card reads distinctly
+  /// Glyphs cycle through the service icon set so each row reads distinctly
   /// without the backend having to supply one.
   static const _glyphs = [
     BrandIcons.receptions,
@@ -186,20 +186,19 @@ class _ServiciosPageState extends State<ServiciosPage> {
                     ),
                     const SizedBox(height: BrandSpace.md),
                   ],
-                  for (var index = 0; index < services.length; index++)
-                    BrandManifestReveal(
-                      key: ValueKey(
-                        services[index].service.registroId,
-                      ),
-                      delay: brandManifestDelay(
-                        index,
-                        startMilliseconds: 45,
-                      ),
-                      child: _serviceCard(
-                        services[index].service,
-                        services[index].glyphIndex,
-                      ),
-                    ),
+                  BrandList(
+                    children: [
+                      for (final (index, entry) in services.indexed)
+                        BrandManifestReveal(
+                          key: ValueKey(entry.service.registroId),
+                          delay: brandManifestDelay(
+                            index,
+                            startMilliseconds: 45,
+                          ),
+                          child: _serviceRow(entry.service, entry.glyphIndex),
+                        ),
+                    ],
+                  ),
                 ],
               ],
             ),
@@ -209,9 +208,9 @@ class _ServiciosPageState extends State<ServiciosPage> {
     );
   }
 
-  Widget _serviceCard(Servicio service, int index) {
+  Widget _serviceRow(Servicio service, int index) {
     final url = service.externalDetailsUri;
-    return ServiceCard(
+    return ServiceRow(
       title: service.titulo,
       description: service.resumen,
       glyph: _glyphs[index % _glyphs.length],

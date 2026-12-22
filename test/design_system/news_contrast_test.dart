@@ -29,6 +29,16 @@ void main() {
           url: '',
           deleted: false,
         );
+        final other = Noticia(
+          registroId: 'contrast-row',
+          empresa: slug,
+          fecha: DateTime(2026, 9, 2),
+          titulo: 'Horario especial',
+          resumen: '',
+          contenido: '',
+          url: '',
+          deleted: false,
+        );
         final goldenKey = GlobalKey();
         await tester.pumpWidget(brandTestApp(
           config: loadTestBrand(slug),
@@ -54,7 +64,8 @@ void main() {
                         buzones: const [],
                       ),
                     ),
-                    NewsCard(news: news, onTap: () {}),
+                    NewsRow(news: news, onTap: () {}),
+                    NewsRow(news: other, onTap: () {}),
                   ],
                 ),
               );
@@ -63,21 +74,14 @@ void main() {
         ));
         await tester.pumpAndSettle();
 
-        final tokens = tester.element(find.byType(NewsCard)).brand;
-        final title = tester.widget<Text>(find.text(news.titulo));
-        expect(_contrast(title.style!.color!, tokens.surface),
-            greaterThanOrEqualTo(4.5));
-        for (final text in ['19', 'OCT']) {
-          final finder = find.text(text);
-          final stamp = tester.widget<Container>(find
-              .ancestor(
-                of: finder,
-                matching: find.byType(Container),
-              )
-              .first);
-          final background = (stamp.decoration! as BoxDecoration).color!;
-          expect(
-              _contrast(tester.widget<Text>(finder).style!.color!, background),
+        final tokens = tester.element(find.byType(NewsRow).first).brand;
+        final texts = tester.widgetList<Text>(find.descendant(
+          of: find.byType(NewsRow),
+          matching: find.byType(Text),
+        ));
+        expect(texts, hasLength(5));
+        for (final text in texts) {
+          expect(_contrast(text.style!.color!, tokens.surface),
               greaterThanOrEqualTo(4.5));
         }
         for (final icon in tester.widgetList<FaIcon>(find.byType(FaIcon))) {

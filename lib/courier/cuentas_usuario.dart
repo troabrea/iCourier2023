@@ -52,6 +52,7 @@ class _CuentasUsuarioState extends State<CuentasUsuario> {
           onEdit: data.canEditProfile ? _editProfile : null,
           onDelete: _delete,
           onAdd: _logout,
+          onSignOut: _logout,
         );
       },
     );

@@ -5,6 +5,15 @@ import 'package:flutter/material.dart';
 
 import '../theme/brand_tokens.dart';
 
+/// How long a movement may take here: nothing when the customer asked the
+/// system for less motion or walks the screen with a reader.
+Duration brandMotion(BuildContext context, Duration duration) {
+  final media = MediaQuery.of(context);
+  return media.disableAnimations || media.accessibleNavigation
+      ? Duration.zero
+      : duration;
+}
+
 /// Delay for one item in a bounded manifest-style entrance sequence.
 ///
 /// The cap keeps a long backend list from turning motion into latency while

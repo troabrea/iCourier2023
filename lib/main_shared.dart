@@ -12,6 +12,8 @@ import 'package:go_router/go_router.dart';
 import 'package:icourier/helpers/appcenter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'apps/appinfo.dart';
+import 'design_system/brand_foundations.dart';
+import 'theme/brand_tokens.dart';
 import '../../services/app_events.dart';
 import 'asistente/assistant_conversation.dart';
 import '../../services/assistant_service.dart';
@@ -318,7 +320,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         preferences: widget.preferences,
         navigatorKey: router.routerDelegate.navigatorKey,
         router: router,
-        child: child!,
+        // For the screens with no brand header under the clock.
+        child: BrandStatusBar(foreground: context.brand.text, child: child!),
       ),
     );
   }

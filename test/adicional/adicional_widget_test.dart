@@ -23,10 +23,11 @@ import '../helpers/brand_test_app.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  late _AdditionalService service;
 
   setUpAll(() async {
     initializeTestTranslations();
-    await loadBrandFonts();
+    await loadBrandFonts(includeGoogleFamilies: true);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
       const MethodChannel('dev.fluttercommunity.plus/package_info'),
@@ -45,7 +46,8 @@ void main() {
     final config = loadTestBrand('bmcargo');
     GetIt.I.registerSingleton<AppInfo>(BmcargoAppInfo());
     GetIt.I.registerSingleton<BrandConfig>(config);
-    GetIt.I.registerSingleton<CourierService>(_AdditionalService());
+    service = _AdditionalService();
+    GetIt.I.registerSingleton<CourierService>(service);
     // Signed-in fixture: the header carries the assistant.
     GetIt.I.registerSingleton<event.Event<LoginChanged>>(
       event.Event<LoginChanged>(),
@@ -127,6 +129,62 @@ void main() {
       matchesGoldenFile('goldens/adicional_contacto.png'),
     );
   });
+
+  testWidgets('what you read comes first, then who can help', (tester) async {
+    await tester.pumpWidget(
+      brandTestApp(
+        config: GetIt.I<BrandConfig>(),
+        child: const AdicionalInfoPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final order = [
+      for (final label in [
+        'Noticias',
+        'Preguntas Frecuentes',
+        'Sobre Nosotros',
+        '¿Necesitas ayuda?',
+        'Servicio al Cliente',
+        'Solicitar Soporte',
+      ])
+        tester.getTopLeft(find.text(label)).dy,
+    ];
+    expect(order, [...order]..sort());
+    // Services owns a tab in this brand, so it is not repeated here.
+    expect(find.text('Nuestros Servicios'), findsNothing);
+  });
+
+  testWidgets('a brand without help channels shows no help group',
+      (tester) async {
+    service.company
+      ..correoServicio = ''
+      ..twitter = '';
+    await tester.pumpWidget(
+      brandTestApp(
+        config: GetIt.I<BrandConfig>(),
+        child: const AdicionalInfoPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('¿Necesitas ayuda?'), findsNothing);
+    expect(find.text('Preguntas Frecuentes'), findsOneWidget);
+  });
+
+  testWidgets('the menu tolerates 200% accessibility text in dark mode',
+      (tester) async {
+    await tester.pumpWidget(
+      brandTestApp(
+        config: GetIt.I<BrandConfig>(),
+        brightness: Brightness.dark,
+        textScaler: const TextScaler.linear(2),
+        child: const AdicionalInfoPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _AdditionalService extends CourierService {
@@ -134,17 +192,19 @@ class _AdditionalService extends CourierService {
     assistantEnabled.value = true;
   }
 
+  final company = Empresa.empty()
+    ..correoServicio = 'servicio@example.com'
+    ..twitter = 'support.example.com'
+    ..hasPreguntas = true
+    ..mision = 'Nuestra misión.';
+
   @override
   Future<Empresa> getEmpresa({
     bool ignoreCache = false,
     bool forceFirstTime = false,
     bool retryEmtpy = false,
   }) async =>
-      Empresa.empty()
-        ..correoServicio = 'servicio@example.com'
-        ..twitter = 'support.example.com'
-        ..hasPreguntas = true
-        ..mision = 'Nuestra misión.';
+      company;
 
   @override
   Future<UserProfile> getUserProfile() async => UserProfile(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../theme/brand_elevation.dart';
@@ -34,6 +35,9 @@ abstract final class BrandShape {
 
   /// Corner of the floating tab dock.
   static const double tabDock = 26;
+
+  /// Soft block behind the open tab, concentric with the dock.
+  static const double tabPill = 20;
 
   /// Top corners of a modal sheet.
   static const double sheet = 24;
@@ -73,7 +77,11 @@ abstract final class BrandIcons {
   static const String information = 'images/transferenciasalida.svg';
   static const String whatsapp = 'images/whatsapp.svg';
   static const String services = 'images/servicios.svg';
-  static const String questions = 'images/consultahistorica.svg';
+  static const String questions = 'images/menu_preguntas.svg';
+  static const String headlines = 'images/menu_noticias.svg';
+  static const String aboutUs = 'images/menu_nosotros.svg';
+  static const String customerService = 'images/menu_servicio_cliente.svg';
+  static const String support = 'images/menu_soporte.svg';
   static const String uploadInvoice = 'images/subirfactura.svg';
   static const String refresh = 'images/refrescar.svg';
   static const String user = 'images/usuario.svg';
@@ -216,6 +224,33 @@ class BrandActionGlyph extends StatelessWidget {
       child: Center(
         child: BrandGlyph(asset, color: foreground, size: glyphSize),
       ),
+    );
+  }
+}
+
+/// Colors the clock and the battery so they read over what sits behind them.
+///
+/// The system draws them on top of the app, and left alone it picks dark icons
+/// over a dark brand header.
+class BrandStatusBar extends StatelessWidget {
+  const BrandStatusBar({super.key, this.foreground, required this.child});
+
+  /// Text color used on that background; the brand header's by default.
+  final Color? foreground;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = foreground ?? context.brand.onPrimary;
+    final lightIcons = color.computeLuminance() > 0.5;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarIconBrightness:
+            lightIcons ? Brightness.light : Brightness.dark,
+        // iOS names the background instead of the icons.
+        statusBarBrightness: lightIcons ? Brightness.dark : Brightness.light,
+      ),
+      child: child,
     );
   }
 }

@@ -48,8 +48,6 @@ class HistoricoPaquetePage extends StatelessWidget {
           children: [
             _SummaryCard(package: recepcion, stage: status.stage),
             const SizedBox(height: BrandSpace.lg),
-            MacroStepper(stage: status.stage),
-            const SizedBox(height: 22),
             if (needsInvoice) ...[
               BrandNotice(
                 title: 'sin_factura'.tr(),
@@ -71,8 +69,8 @@ class HistoricoPaquetePage extends StatelessWidget {
               const SizedBox(height: BrandSpace.lg),
             ],
             Text('linea_de_tiempo'.tr(),
-                style: tokens.body(13, weight: FontWeight.w700)),
-            const SizedBox(height: 10),
+                style: tokens.body(16, weight: FontWeight.w700)),
+            const SizedBox(height: 14),
             if (events.isEmpty)
               const BrandEmptyState(messageKey: 'no_resultados')
             else
@@ -80,6 +78,7 @@ class HistoricoPaquetePage extends StatelessWidget {
                 events: events,
                 stage: status.stage,
                 retained: recepcion.estaRetenido,
+                revealAfter: const Duration(milliseconds: 450),
               ),
           ],
         ),
@@ -88,7 +87,7 @@ class HistoricoPaquetePage extends StatelessWidget {
   }
 }
 
-/// Identity of the package: code, state, contents, supplier and amount.
+/// Where the package is, first in words and then on the road.
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({required this.package, required this.stage});
 
@@ -98,66 +97,69 @@ class _SummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.brand;
+    final muted = tokens.readableMuted(tokens.surface);
     final meta = [
       if (package.suplidor.isNotEmpty) package.suplidor,
       if (package.totalPeso.isNotEmpty) '${package.totalPeso} ${'lbs'.tr()}',
-      if (package.fecha.isNotEmpty) package.fecha,
+      if (package.fecha.isNotEmpty) readableDate(context, package.fecha),
     ].join(' · ');
 
     final id = package.recepcionID.trim();
     final tracking = package.numeroRastreo.trim();
     final leadId = id.isEmpty ? tracking : id;
     final showTracking = tracking.isNotEmpty && tracking != leadId;
+    final amount = package.totalNeto.trim();
 
     return BrandCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: const EdgeInsets.all(BrandSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Same rule as the list card: the reception id leads, is always
-          // drawn and is never shortened, and the state label moves to its
-          // own line rather than taking width away from it.
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: BrandSpace.xs,
-            runSpacing: 6,
-            children: [
-              if (leadId.isNotEmpty) ReceptionIdChip(id: leadId, fontSize: 13),
-              StatusBadge(
-                stage: stage,
-                retained: package.retenido,
-                available: package.disponible,
-                label: package.estatus,
-              ),
-            ],
+          // Same rule as the list card: the reception id is always drawn and
+          // never shortened, so the amount wraps under it when both are long.
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: BrandSpace.xs,
+              runSpacing: 6,
+              children: [
+                if (leadId.isNotEmpty)
+                  ReceptionIdChip(id: leadId, fontSize: 13),
+                if (amount.isNotEmpty)
+                  Text(
+                    '\$$amount',
+                    style: tokens.body(17, weight: FontWeight.w700),
+                  ),
+              ],
+            ),
           ),
-          const SizedBox(height: BrandSpace.xs),
+          const SizedBox(height: BrandSpace.sm),
           Text(
-            package.contenido.isEmpty ? package.suplidor : package.contenido,
-            style: tokens.body(16, weight: FontWeight.w700),
+            StatusBadge(
+              stage: stage,
+              retained: package.retenido,
+              available: package.disponible,
+              label: package.estatus,
+            ).text,
+            style: tokens.head(24, height: 1.15),
           ),
           const SizedBox(height: 6),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Expanded(
-                child: Text(
-                  meta,
-                  style: tokens.body(12, color: tokens.textMuted),
-                ),
-              ),
-              const SizedBox(width: BrandSpace.xs),
-              Text(
-                '\$${package.totalNeto}',
-                style: tokens.body(14, weight: FontWeight.w700),
-              ),
-            ],
+          Text(
+            package.contenido.isEmpty ? package.suplidor : package.contenido,
+            style: tokens.body(16, weight: FontWeight.w500),
           ),
+          if (meta.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(meta, style: tokens.body(13, color: muted)),
+          ],
           if (showTracking) ...[
             const SizedBox(height: 5),
             TrackingLine(number: tracking),
           ],
+          const SizedBox(height: BrandSpace.lg),
+          MacroStepper(stage: stage),
         ],
       ),
     );

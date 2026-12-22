@@ -26,7 +26,7 @@ void main() {
 
   setUpAll(() async {
     initializeTestTranslations();
-    await loadBrandFonts();
+    await loadBrandFonts(includeGoogleFamilies: true);
   });
 
   setUp(() async {
@@ -93,6 +93,13 @@ void main() {
 
     expect(find.text('Nueva ruta directa a Santiago'), findsOneWidget);
     expect(find.byType(SocialMediaLinks), findsNothing);
+    // Every story shows its first lines, from the body when it has no summary.
+    expect(
+      find.text('Tus paquetes ahora tienen una opción adicional de traslado.'),
+      findsOneWidget,
+    );
+    expect(
+        find.text('Horario especial de nuestras sucursales'), findsOneWidget);
     expect(
         find.text('Contenido editorial sin resumen dedicado.'), findsOneWidget);
     expect(tester.takeException(), isNull);

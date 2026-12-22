@@ -15,6 +15,7 @@ import '../design_system/motion_components.dart';
 import '../helpers/social_media_links.dart';
 import '../navigation/app_routes.dart';
 import '../services/courier_service.dart';
+import '../services/model/noticia.dart';
 import '../theme/brand_config.dart';
 import '../theme/brand_tokens.dart';
 import 'bloc/noticias_bloc.dart';
@@ -147,25 +148,19 @@ class _NoticiasPageState extends State<NoticiasPage> {
                     ),
                   )
                 else
-                  for (var index = 0; index < state.noticias.length; index++)
-                    BrandManifestReveal(
-                      key: ValueKey(
-                        state.noticias[index].heroIdentity,
-                      ),
-                      delay: brandManifestDelay(
-                        index,
-                        startMilliseconds: 45,
-                      ),
-                      child: NewsCard(
-                        news: state.noticias[index],
-                        onTap: () => context.push(
-                          AppRoutes.newsDetail(
-                            state.noticias[index].heroIdentity,
+                  BrandList(
+                    children: [
+                      for (final (index, news) in state.noticias.indexed)
+                        BrandManifestReveal(
+                          key: ValueKey(news.heroIdentity),
+                          delay: brandManifestDelay(
+                            index,
+                            startMilliseconds: 45,
                           ),
-                          extra: state.noticias[index],
+                          child: NewsRow(news: news, onTap: () => _open(news)),
                         ),
-                      ),
-                    ),
+                    ],
+                  ),
               ],
             ),
           ),
@@ -173,6 +168,11 @@ class _NoticiasPageState extends State<NoticiasPage> {
       ),
     );
   }
+
+  void _open(Noticia news) => context.push(
+        AppRoutes.newsDetail(news.heroIdentity),
+        extra: news,
+      );
 
   Future<void> _refresh() async {
     final completed = Completer<void>();

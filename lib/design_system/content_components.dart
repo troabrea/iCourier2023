@@ -15,6 +15,7 @@ import '../services/model/sucursal.dart';
 import '../theme/brand_config.dart';
 import '../theme/brand_tokens.dart';
 import 'brand_foundations.dart';
+import 'motion_components.dart';
 
 /// Shape used until the real artwork has been measured.
 ///
@@ -38,18 +39,6 @@ const double _bannerViewportShare = 0.30;
 /// Ceiling a banner may reach on this screen.
 double maxBannerHeight(BuildContext context) =>
     MediaQuery.sizeOf(context).height * _bannerViewportShare;
-
-/// Height the strip is expected to take at [width], for budgeting the space
-/// around it before the carousel has laid itself out.
-///
-/// Uses the shape the CMS actually ships rather than the ceiling: reserving the
-/// worst case would fold away the quick actions on screens that had room for
-/// them all along.
-double expectedBannerHeight(BuildContext context, double width) {
-  final natural = width / bannerArtworkRatio;
-  final ceiling = maxBannerHeight(context);
-  return natural < ceiling ? natural : ceiling;
-}
 
 /// Colours of a banner's left and right edges along its top.
 ///
@@ -564,26 +553,20 @@ Color branchStatusColor(BrandTokens tokens, BranchOpenState state) =>
       BranchOpenState.closed => tokens.textMuted,
     };
 
-/// Renders a minute of the day the way the customer's own device would.
-String _clock(BuildContext context, int minutes) {
-  return MaterialLocalizations.of(context).formatTimeOfDay(
-    TimeOfDay(hour: minutes ~/ 60 % 24, minute: minutes % 60),
-    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-  );
-}
+/// Renders a minute of the day the way customers here say it, and the way the
+/// package history does. Material's own Spanish format is always 19:00.
+String _clock(BuildContext context, int minutes) => DateFormat(
+      'h:mm a',
+      Localizations.localeOf(context).toLanguageTag(),
+    ).format(DateTime(2000, 1, 1, minutes ~/ 60 % 24, minutes % 60));
 
-/// Branch summary row: address, opening hours and phone, each with a glyph.
+/// Things of one kind as a single surface with hairlines, not a stack of cards.
 ///
-/// Distance is set as a badge rather than as another line of prose. The
-/// customer's default branch keeps that badge filled as part of its highlight.
-/// The branches, as one continuous list rather than a stack of cards.
-///
-/// A card per branch made every row announce itself as a separate object, which
-/// is nine identical announcements on a screen whose job is comparison. One
-/// surface with hairlines lets the eye run down the column and read the
-/// distances against each other.
-class BranchList extends StatelessWidget {
-  const BranchList({super.key, required this.children});
+/// A card per item makes every row announce itself as a separate object on a
+/// screen whose job is comparison. One surface lets the eye run down the
+/// column of names. Branches, news and questions all read this way.
+class BrandList extends StatelessWidget {
+  const BrandList({super.key, required this.children});
 
   final List<Widget> children;
 
@@ -591,9 +574,10 @@ class BranchList extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.brand;
     final radius = BorderRadius.circular(tokens.radiusMd);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: tokens.surface,
+    return Container(
+      decoration: BoxDecoration(color: tokens.surface, borderRadius: radius),
+      // Over the rows, which paint their own background edge to edge.
+      foregroundDecoration: BoxDecoration(
         border: Border.all(color: tokens.border),
         borderRadius: radius,
       ),
@@ -615,7 +599,8 @@ class BranchList extends StatelessWidget {
   }
 }
 
-/// One branch inside [BranchList]: address, opening state and phone.
+/// One branch inside [BrandList]: name and distance, then whether it is open,
+/// then where it is. The phone number waits in the sheet, next to its button.
 ///
 /// The row carries two separate intents. Tapping the body is the cheap one — it
 /// moves the map and nothing else — while the trailing control is the one that
@@ -661,12 +646,14 @@ class BranchRow extends StatelessWidget {
     final status =
         BranchHours.parse(branch.horario)?.statusAt(at ?? DateTime.now());
     // The default branch outranks the focus tint: the account preference is a
-    // lasting property, while being framed on the map is momentary.
+    // lasting property, while being framed on the map is momentary. The tint
+    // says it alone on screen; a screen reader gets it from the label.
     final background = isFavorite
         ? Color.alphaBlend(tokens.accentWash(tokens.primary), tokens.surface)
         : focused
             ? tokens.surfaceAlt
-            : null;
+            : tokens.surface;
+    final muted = tokens.readableMuted(background);
     return Semantics(
       container: true,
       label: isFavorite
@@ -677,7 +664,7 @@ class BranchRow extends StatelessWidget {
       // moves a map the reader may not be able to see.
       onTapHint: 'ver_en_mapa'.tr(),
       child: Material(
-        color: background ?? tokens.surface,
+        color: background,
         child: InkWell(
           onTap: onTap,
           child: Padding(
@@ -694,64 +681,50 @@ class BranchRow extends StatelessWidget {
                       child: Text(
                         branch.nombre,
                         style: tokens.body(
-                          14,
-                          weight: FontWeight.w700,
-                          color: tokens.accessibleForeground(
-                            background ?? tokens.surface,
-                            preferred: tokens.primary,
-                          ),
+                          17,
+                          weight: FontWeight.w600,
+                          height: 1.2,
                         ),
                       ),
                     ),
                     if (distance != null) ...[
                       const SizedBox(width: BrandSpace.xs),
-                      _DistancePill(
-                        label: formatBranchDistance(context, distance),
-                        filled: isFavorite,
+                      Text(
+                        formatBranchDistance(context, distance),
+                        style: tokens.body(14, weight: FontWeight.w600),
                       ),
                     ],
                     _MoreButton(onTap: onMore),
                   ],
                 ),
-                if (isFavorite) ...[
-                  const SizedBox(height: 3),
-                  Text(
-                    // Plain text, not the brand accent: this sits on a wash of
-                    // that same accent, and the preference is already carried
-                    // by the tinted row and the filled badge.
-                    'sucursal_predeterminada'.tr(),
-                    style: tokens.body(11, weight: FontWeight.w700),
-                  ),
-                ],
-                const SizedBox(height: 4),
                 Padding(
                   padding: const EdgeInsets.only(right: 9),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _BranchLine(
-                        glyph: BrandIcons.mapMarker,
-                        value: branch.direccion,
-                      ),
                       if (status != null)
-                        _BranchLine(
-                          glyph: BrandIcons.schedule,
-                          value: branchStatusLabel(context, status),
-                          weight: FontWeight.w600,
-                          accent: branchStatusColor(tokens, status.state),
+                        Text(
+                          branchStatusLabel(context, status),
+                          style: tokens.body(
+                            14,
+                            weight: FontWeight.w600,
+                            color: status.state == BranchOpenState.closed
+                                ? muted
+                                : tokens.accessibleForeground(
+                                    background,
+                                    preferred: branchStatusColor(
+                                      tokens,
+                                      status.state,
+                                    ),
+                                  ),
+                          ),
                         )
-                      else
-                        _BranchLine(
-                          glyph: BrandIcons.schedule,
-                          value: branch.horario,
-                          muted: true,
-                        ),
-                      _BranchLine(
-                        glyph: BrandIcons.phone,
-                        value: branch.telefonoOficina,
-                        muted: true,
-                        weight: FontWeight.w500,
-                      ),
+                      else if (branch.horario.trim().isNotEmpty)
+                        _detail(tokens, branch.horario, muted),
+                      if (branch.direccion.trim().isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        _detail(tokens, branch.direccion, muted),
+                      ],
                     ],
                   ),
                 ),
@@ -762,6 +735,15 @@ class BranchRow extends StatelessWidget {
       ),
     );
   }
+
+  /// Two lines at most: real records run long, and one row twice as tall as
+  /// its neighbours breaks the column. The sheet still prints the value whole.
+  static Widget _detail(BrandTokens tokens, String value, Color color) => Text(
+        value.trim().replaceAll(RegExp(r'\s*\n\s*'), ', '),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: tokens.body(14, color: color, height: 1.35),
+      );
 }
 
 /// Trailing control that opens the branch detail.
@@ -790,112 +772,6 @@ class _MoreButton extends StatelessWidget {
             child: BrandMoreGlyph(color: tokens.textMuted, size: 17),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Distance badge, filled when it belongs to the default branch.
-class _DistancePill extends StatelessWidget {
-  const _DistancePill({required this.label, required this.filled});
-
-  final String label;
-  final bool filled;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.brand;
-    // Filled, `onPrimary` already carries the label: the config resolves it to
-    // a legible foreground over the brand's own primary. Over the wash there is
-    // no such guarantee, and the accent cannot carry its own tint — a pale
-    // primary like cainca's #C2DEFF drops to 1.3:1 against it — so the label
-    // falls back to plain text and the accent stays on the glyph.
-    final foreground = filled ? tokens.onPrimary : tokens.text;
-    final background =
-        filled ? tokens.primary : tokens.accentWash(tokens.primary);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(7, 3, 9, 3),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(BrandShape.pill),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          BrandGlyph(
-            BrandIcons.mapMarker,
-            color: filled ? foreground : tokens.primary,
-            size: 11,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: tokens.body(11, weight: FontWeight.w700, color: foreground),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BranchLine extends StatelessWidget {
-  const _BranchLine({
-    required this.glyph,
-    required this.value,
-    this.muted = false,
-    this.weight = FontWeight.w400,
-    this.accent,
-  });
-
-  final String glyph;
-  final String value;
-  final bool muted;
-  final FontWeight weight;
-
-  /// Tints the glyph and the value together, for a line that carries a state.
-  final Color? accent;
-
-  /// Caps the row's height so the list stays comparable.
-  ///
-  /// Real records run long — one branch stores two counters with different
-  /// hours across three lines — and letting a single row grow to twice its
-  /// neighbours breaks the column the grouped list exists to create. The sheet
-  /// behind the row's own control still prints the value whole.
-  static const int _maxLines = 2;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.brand;
-    if (value.trim().isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: BrandGlyph(
-              glyph,
-              color: accent ?? tokens.textMuted,
-              size: 14,
-            ),
-          ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Text(
-              value,
-              maxLines: _maxLines,
-              overflow: TextOverflow.ellipsis,
-              style: tokens.body(
-                12,
-                weight: weight,
-                color: accent ?? (muted ? tokens.textMuted : tokens.text),
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -1108,35 +984,114 @@ class _MapControl extends StatelessWidget {
   }
 }
 
-/// Service summary that progressively reveals its description and action.
-class ServiceCard extends StatefulWidget {
-  const ServiceCard({
+/// One service inside [BrandList]: it opens in place to its description and the
+/// link to the full page.
+class ServiceRow extends StatelessWidget {
+  const ServiceRow({
     super.key,
     required this.title,
     required this.description,
     this.glyph = BrandIcons.services,
     this.onOpenDetails,
-    this.initiallyExpanded = false,
   });
 
   final String title;
   final String description;
   final String glyph;
   final VoidCallback? onOpenDetails;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.brand;
+    final hasDescription = description.trim().isNotEmpty;
+    return _ExpandingRow(
+      title: title,
+      glyph: glyph,
+      showHint: 'mostrar_detalles_servicio'.tr(),
+      hideHint: 'ocultar_detalles_servicio'.tr(),
+      body: !hasDescription && onOpenDetails == null
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (hasDescription)
+                  Text(description, style: tokens.body(15, height: 1.5)),
+                if (onOpenDetails != null)
+                  Semantics(
+                    hint: 'abre_enlace_externo'.tr(),
+                    child: TextButton.icon(
+                      onPressed: onOpenDetails,
+                      iconAlignment: IconAlignment.end,
+                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                      label: Text('ver_detalle'.tr()),
+                      style: TextButton.styleFrom(
+                        foregroundColor: tokens.accessibleForeground(
+                          tokens.surface,
+                          preferred: tokens.primary,
+                        ),
+                        minimumSize: const Size(44, 44),
+                        padding: const EdgeInsets.only(right: BrandSpace.xs),
+                        textStyle: tokens.body(15, weight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+/// One question inside [BrandList]; its answer opens in place.
+class FaqAccordion extends StatelessWidget {
+  const FaqAccordion({
+    super.key,
+    required this.question,
+    required this.answer,
+    this.initiallyExpanded = false,
+  });
+
+  final String question;
+  final String answer;
   final bool initiallyExpanded;
 
   @override
-  State<ServiceCard> createState() => _ServiceCardState();
+  Widget build(BuildContext context) => _ExpandingRow(
+        title: question,
+        showHint: 'mostrar_respuesta'.tr(),
+        hideHint: 'ocultar_respuesta'.tr(),
+        initiallyExpanded: initiallyExpanded,
+        body: Text(answer, style: context.brand.body(15, height: 1.5)),
+      );
 }
 
-class _ServiceCardState extends State<ServiceCard> {
-  late bool _open = widget.initiallyExpanded;
+/// Row that opens in place under its own title. Without a [body] it is plain
+/// text: no arrow and nothing to tap.
+class _ExpandingRow extends StatefulWidget {
+  const _ExpandingRow({
+    required this.title,
+    required this.showHint,
+    required this.hideHint,
+    required this.body,
+    this.glyph,
+    this.initiallyExpanded = false,
+  });
 
-  bool get _hasDetails =>
-      widget.description.trim().isNotEmpty || widget.onOpenDetails != null;
+  final String title;
+  final String showHint;
+  final String hideHint;
+  final Widget? body;
+  final String? glyph;
+  final bool initiallyExpanded;
 
   @override
-  void didUpdateWidget(ServiceCard oldWidget) {
+  State<_ExpandingRow> createState() => _ExpandingRowState();
+}
+
+class _ExpandingRowState extends State<_ExpandingRow> {
+  late bool _open = widget.initiallyExpanded;
+
+  @override
+  void didUpdateWidget(_ExpandingRow oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initiallyExpanded != widget.initiallyExpanded) {
       _open = widget.initiallyExpanded;
@@ -1146,98 +1101,54 @@ class _ServiceCardState extends State<ServiceCard> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.brand;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final duration =
-        reduceMotion ? Duration.zero : const Duration(milliseconds: 240);
-    final body = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.description.trim().isNotEmpty)
-          Text(
-            widget.description,
-            style: tokens.body(13, color: tokens.textMuted, height: 1.5),
-          ),
-        if (widget.onOpenDetails != null) ...[
-          if (widget.description.trim().isNotEmpty)
-            const SizedBox(height: BrandSpace.sm),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Semantics(
-              hint: 'abre_enlace_externo'.tr(),
-              child: TextButton.icon(
-                onPressed: widget.onOpenDetails,
-                iconAlignment: IconAlignment.end,
-                icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                label: Text('ver_detalle'.tr()),
-                style: TextButton.styleFrom(
-                  foregroundColor: tokens.primary,
-                  minimumSize: const Size(44, 44),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: BrandSpace.xs,
-                  ),
-                  textStyle: tokens.body(13, weight: FontWeight.w700),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-
-    return BrandCard(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: EdgeInsets.zero,
-      borderColor: _open ? tokens.primary : tokens.border,
+    final duration = brandMotion(context, const Duration(milliseconds: 220));
+    final body = widget.body;
+    final glyph = widget.glyph;
+    final expandable = body != null;
+    return Material(
+      color: tokens.surface,
       child: Column(
-        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Semantics(
-            button: _hasDetails,
-            expanded: _hasDetails ? _open : null,
-            hint: _hasDetails
-                ? (_open
-                        ? 'ocultar_detalles_servicio'
-                        : 'mostrar_detalles_servicio')
-                    .tr()
-                : null,
+            button: expandable,
+            expanded: expandable ? _open : null,
+            hint:
+                expandable ? (_open ? widget.hideHint : widget.showHint) : null,
             child: InkWell(
-              onTap: _hasDetails ? () => setState(() => _open = !_open) : null,
-              borderRadius: BorderRadius.circular(tokens.radiusMd),
+              onTap: expandable ? () => setState(() => _open = !_open) : null,
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 15,
-                  vertical: 14,
-                ),
+                padding: glyph == null
+                    ? const EdgeInsets.fromLTRB(16, 15, 12, 15)
+                    : const EdgeInsets.fromLTRB(12, 8, 12, 8),
                 child: Row(
                   children: [
-                    BrandActionGlyph(asset: widget.glyph),
-                    const SizedBox(width: BrandSpace.sm),
+                    if (glyph != null) ...[
+                      BrandActionGlyph(asset: glyph),
+                      const SizedBox(width: BrandSpace.xs),
+                    ],
                     Expanded(
                       child: Text(
                         widget.title,
-                        style: tokens.body(14, weight: FontWeight.w700),
+                        style: tokens.body(
+                          16,
+                          weight: FontWeight.w600,
+                          height: 1.3,
+                        ),
                       ),
                     ),
-                    if (_hasDetails) ...[
-                      const SizedBox(width: BrandSpace.xs),
+                    if (expandable) ...[
+                      const SizedBox(width: BrandSpace.sm),
                       AnimatedRotation(
                         turns: _open ? 0.5 : 0,
                         duration: duration,
                         curve: Curves.easeOutCubic,
-                        child: Container(
-                          width: 32,
-                          height: 32,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: tokens.accentWash(tokens.primary),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.keyboard_arrow_down,
-                            size: 22,
-                            color: tokens.primary,
+                        child: Icon(
+                          Icons.expand_more,
+                          color: tokens.accessibleForeground(
+                            tokens.surface,
+                            preferred: tokens.primary,
+                            minimumContrast: 3,
                           ),
                         ),
                       ),
@@ -1252,127 +1163,18 @@ class _ServiceCardState extends State<ServiceCard> {
               alignment: Alignment.topCenter,
               duration: duration,
               curve: Curves.easeOutCubic,
-              child: _open && _hasDetails
+              child: _open && expandable
                   ? Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        15 + BrandActionGlyph.boxSize + BrandSpace.sm,
-                        0,
-                        15,
-                        12,
-                      ),
+                      padding: glyph == null
+                          ? const EdgeInsets.fromLTRB(16, 0, 16, 18)
+                          // Under the title, past the glyph.
+                          : const EdgeInsets.fromLTRB(
+                              12 + BrandActionGlyph.boxSize + BrandSpace.xs,
+                              0,
+                              16,
+                              12,
+                            ),
                       child: body,
-                    )
-                  : const SizedBox.shrink(),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Question and answer that expands in place.
-class FaqAccordion extends StatefulWidget {
-  const FaqAccordion({
-    super.key,
-    required this.question,
-    required this.answer,
-    this.initiallyExpanded = false,
-  });
-
-  final String question;
-  final String answer;
-  final bool initiallyExpanded;
-
-  @override
-  State<FaqAccordion> createState() => _FaqAccordionState();
-}
-
-class _FaqAccordionState extends State<FaqAccordion> {
-  late bool _open = widget.initiallyExpanded;
-
-  @override
-  void didUpdateWidget(FaqAccordion oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.initiallyExpanded != widget.initiallyExpanded) {
-      _open = widget.initiallyExpanded;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.brand;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final duration =
-        reduceMotion ? Duration.zero : const Duration(milliseconds: 220);
-    return BrandCard(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: EdgeInsets.zero,
-      borderColor: _open ? tokens.primary : tokens.border,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            button: true,
-            expanded: _open,
-            hint: (_open ? 'ocultar_respuesta' : 'mostrar_respuesta').tr(),
-            child: InkWell(
-              onTap: () => setState(() => _open = !_open),
-              borderRadius: BorderRadius.circular(tokens.radiusMd),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 15,
-                  vertical: 14,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        widget.question,
-                        style: tokens.body(13, weight: FontWeight.w700),
-                      ),
-                    ),
-                    const SizedBox(width: BrandSpace.xs),
-                    AnimatedRotation(
-                      turns: _open ? 0.5 : 0,
-                      duration: duration,
-                      curve: Curves.easeOutCubic,
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: tokens.accentWash(tokens.primary),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.keyboard_arrow_down,
-                          size: 22,
-                          color: tokens.primary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          ClipRect(
-            child: AnimatedSize(
-              alignment: Alignment.topCenter,
-              duration: duration,
-              curve: Curves.easeOutCubic,
-              child: _open
-                  ? Padding(
-                      padding: const EdgeInsets.fromLTRB(15, 0, 59, 16),
-                      child: Text(
-                        widget.answer,
-                        style: tokens.body(
-                          13,
-                          color: tokens.textMuted,
-                          height: 1.5,
-                        ),
-                      ),
                     )
                   : const SizedBox.shrink(),
             ),
@@ -1395,9 +1197,9 @@ String formatNewsDate(BuildContext context, Noticia news) {
   return DateFormat.yMMMd(locale).format(news.fecha);
 }
 
-/// News summary card with a readable brand-accent title.
-class NewsCard extends StatelessWidget {
-  const NewsCard({super.key, required this.news, this.onTap});
+/// One story inside [BrandList]: when, what about, and its first lines.
+class NewsRow extends StatelessWidget {
+  const NewsRow({super.key, required this.news, this.onTap});
 
   final Noticia news;
   final VoidCallback? onTap;
@@ -1405,113 +1207,95 @@ class NewsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.brand;
-    final title = news.titulo.isEmpty ? 'noticias'.tr() : news.titulo;
     final preview = news.previewText;
-    final date = formatNewsDate(context, news);
-    return BrandCard(
-      onTap: onTap,
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          _NewsDateStamp(news: news),
-          const SizedBox(width: BrandSpace.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Hero(
-                  tag: newsHeroTag(news.heroIdentity),
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+    return Material(
+      color: tokens.surface,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 13, 12, 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _NewsDate(news: news),
+                    _NewsTitle(
+                      news: news,
                       style: tokens.body(
-                        14,
-                        weight: FontWeight.w700,
-                        color: tokens.accessibleForeground(
-                          tokens.surface,
-                          preferred: tokens.primary,
-                        ),
+                        17,
+                        weight: FontWeight.w600,
                         height: 1.25,
                       ),
                     ),
-                  ),
+                    if (preview.isNotEmpty) ...[
+                      const SizedBox(height: BrandSpace.xxs),
+                      Text(
+                        preview,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: tokens.body(
+                          15,
+                          color: tokens.readableMuted(tokens.surface),
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                if (date.isNotEmpty) ...[
-                  const SizedBox(height: 3),
-                  Text(
-                    date,
-                    style: tokens.body(11, color: tokens.textMuted),
-                  ),
-                ],
-                if (preview.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    preview,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: tokens.body(13, height: 1.4),
-                  ),
-                ],
-              ],
-            ),
+              ),
+              const SizedBox(width: BrandSpace.xs),
+              const BrandChevron(),
+            ],
           ),
-          if (onTap != null) ...[
-            const SizedBox(width: BrandSpace.xs),
-            const BrandChevron(),
-          ],
-        ],
+        ),
       ),
     );
   }
 }
 
-class _NewsDateStamp extends StatelessWidget {
-  const _NewsDateStamp({required this.news});
+class _NewsDate extends StatelessWidget {
+  const _NewsDate({required this.news});
 
   final Noticia news;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.brand;
-    if (!news.hasPublishedDate) {
-      return const BrandGlyphTile(
-        asset: BrandIcons.news,
-        size: 50,
-        glyphSize: 24,
-      );
+    final date = formatNewsDate(context, news);
+    if (date.isEmpty) {
+      return const SizedBox.shrink();
     }
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final dateAccent = tokens.softAccentPair(
-      tokens.primary,
-      minimumContrast: 4.5,
-    );
-    return Container(
-      width: 50,
-      constraints: const BoxConstraints(minHeight: 58),
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
-      decoration: BoxDecoration(
-        color: dateAccent.background,
-        borderRadius: BorderRadius.circular(BrandShape.glyphTile),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text('${news.fecha.day}',
-              style: tokens.head(20, color: dateAccent.foreground)),
-          Text(
-            DateFormat.MMM(locale).format(news.fecha).toUpperCase(),
-            maxLines: 1,
-            style: tokens.eyebrow(9, color: dateAccent.foreground),
-          ),
-        ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 3),
+      child: Text(
+        date,
+        style: tokens.body(13, color: tokens.readableMuted(tokens.surface)),
       ),
     );
   }
+}
+
+class _NewsTitle extends StatelessWidget {
+  const _NewsTitle({required this.news, required this.style});
+
+  final Noticia news;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => Hero(
+        tag: newsHeroTag(news.heroIdentity),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Text(
+            news.titulo.isEmpty ? 'noticias'.tr() : news.titulo,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
+        ),
+      );
 }
 
 /// Message row; unread messages sit on `surfaceAlt`.

@@ -364,7 +364,7 @@ void main() {
     await tester.pumpWidget(
       brandTestApp(
         config: config,
-        child: ServiceCard(
+        child: ServiceRow(
           title: 'Casillero internacional',
           description: 'Recibe tus compras y consulta cada etapa.',
           onOpenDetails: () => opened = true,

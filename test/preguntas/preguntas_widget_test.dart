@@ -20,7 +20,7 @@ void main() {
 
   setUpAll(() async {
     initializeTestTranslations();
-    await loadBrandFonts();
+    await loadBrandFonts(includeGoogleFamilies: true);
   });
 
   setUp(() async {
@@ -52,11 +52,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Toca una pregunta para descubrir la respuesta.'),
-        findsOneWidget);
-    expect(find.text('2 preguntas para explorar'), findsOneWidget);
-    expect(
-        find.text('Regístrate desde la pantalla de acceso.'), findsOneWidget);
+    // Every question is in view first; none opens on its own.
+    expect(find.text('¿Cómo creo mi cuenta?'), findsOneWidget);
+    expect(find.text('¿Dónde retiro mis paquetes?'), findsOneWidget);
+    expect(find.text('Regístrate desde la pantalla de acceso.'), findsNothing);
     expect(find.text('Consulta la dirección de tu sucursal.'), findsNothing);
     expect(tester.takeException(), isNull);
     await expectLater(
@@ -71,7 +70,6 @@ void main() {
 
     expect(find.text('¿Cómo creo mi cuenta?'), findsNothing);
     expect(find.text('¿Dónde retiro mis paquetes?'), findsOneWidget);
-    expect(find.text('1 pregunta para explorar'), findsOneWidget);
 
     await tester.tap(find.text('¿Dónde retiro mis paquetes?'));
     await tester.pumpAndSettle();
@@ -115,7 +113,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('¿Cómo creo mi cuenta?'), findsOneWidget);
+    await tester.tap(find.text('¿Cómo creo mi cuenta?'));
+    await tester.pumpAndSettle();
     expect(
         find.text('Regístrate desde la pantalla de acceso.'), findsOneWidget);
     expect(tester.takeException(), isNull);

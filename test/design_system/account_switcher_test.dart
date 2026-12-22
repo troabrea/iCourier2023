@@ -40,6 +40,8 @@ void main() {
     required ValueChanged<UserAccount> onDelete,
     ValueChanged<UserAccount>? onEdit,
     List<UserAccount>? accounts,
+    VoidCallback? onAdd,
+    VoidCallback? onSignOut,
   }) async {
     final only = account();
     final visibleAccounts = accounts ?? [only];
@@ -52,7 +54,8 @@ void main() {
           onSelect: (_) {},
           onEdit: onEdit,
           onDelete: onDelete,
-          onAdd: () {},
+          onAdd: onAdd ?? () {},
+          onSignOut: onSignOut ?? () {},
         ),
       ),
     );
@@ -63,9 +66,21 @@ void main() {
     await pumpSwitcher(tester, onDelete: (_) {});
 
     expect(find.byIcon(Icons.delete_outline), findsOneWidget);
-    expect(find.text('Agregar Cuenta / Cerrar Sesión'), findsOneWidget);
-    // El botón rojo suelto de cerrar sesión ya no existe.
-    expect(find.text('Cerrar Sesión'), findsNothing);
+  });
+
+  testWidgets('agregar cuenta y cerrar sesión son dos botones claros',
+      (tester) async {
+    final pressed = <String>[];
+    await pumpSwitcher(
+      tester,
+      onDelete: (_) {},
+      onAdd: () => pressed.add('add'),
+      onSignOut: () => pressed.add('out'),
+    );
+
+    await tester.tap(find.text('Agregar Cuenta'));
+    await tester.tap(find.text('Cerrar Sesión'));
+    expect(pressed, ['add', 'out']);
   });
 
   testWidgets('editar y el check solo aparecen en la cuenta activa',

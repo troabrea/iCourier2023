@@ -1,23 +1,63 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' as intl;
 
 import '../theme/brand_tokens.dart';
 import 'brand_foundations.dart';
+import 'motion_components.dart';
 
-/// Product selector drawn as a dropdown.
-///
-/// The product name carries the meaning, so the control shows the current
-/// choice inline instead of spending a row on a separate field label.
+/// Box shared by everything the customer fills in here.
+class _FieldBox extends StatelessWidget {
+  const _FieldBox({required this.child, this.focused = false, this.padding});
+
+  final Widget child;
+  final bool focused;
+  final EdgeInsets? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.brand;
+    return AnimatedContainer(
+      duration: brandMotion(context, const Duration(milliseconds: 150)),
+      padding: padding,
+      decoration: BoxDecoration(
+        color: focused ? tokens.surface : tokens.surfaceAlt,
+        borderRadius: BorderRadius.circular(tokens.radiusSm),
+        border: Border.all(
+          width: 2,
+          color: focused
+              ? tokens.accessibleForeground(
+                  tokens.surface,
+                  preferred: tokens.primary,
+                  minimumContrast: 3,
+                )
+              : tokens.surfaceAlt,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+TextStyle _fieldLabel(BrandTokens tokens) => tokens.body(
+      13,
+      weight: FontWeight.w500,
+      color: tokens.readableMuted(tokens.surfaceAlt),
+    );
+
+/// Product selector drawn as one more field of the form.
 class ProductSelector<T> extends StatelessWidget {
   const ProductSelector({
     super.key,
+    required this.label,
     required this.options,
     required this.value,
     required this.labelFor,
     required this.onChange,
   });
 
+  final String label;
   final List<T> options;
   final T value;
   final String Function(T option) labelFor;
@@ -26,37 +66,60 @@ class ProductSelector<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.brand;
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(tokens.radiusSm),
-      borderSide: BorderSide(color: tokens.border),
-    );
-    return DropdownButtonFormField<T>(
-      initialValue: value,
-      isExpanded: true,
-      style: tokens.body(12, weight: FontWeight.w700, color: tokens.text),
-      dropdownColor: tokens.surface,
-      borderRadius: BorderRadius.circular(tokens.radiusSm),
-      icon: Icon(Icons.expand_more, color: tokens.textMuted),
-      items: options
-          .map(
-            (option) => DropdownMenuItem<T>(
-              value: option,
-              child: Text(labelFor(option), overflow: TextOverflow.ellipsis),
-            ),
-          )
-          .toList(growable: false),
-      onChanged: (selected) => onChange(selected ?? value),
-      decoration: InputDecoration(
-        filled: true,
-        fillColor: tokens.surface,
-        isDense: true,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-        border: border,
-        enabledBorder: border,
-        focusedBorder: OutlineInputBorder(
+    return _FieldBox(
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: value,
+          isExpanded: true,
+          itemHeight: null,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          dropdownColor: tokens.surface,
           borderRadius: BorderRadius.circular(tokens.radiusSm),
-          borderSide: BorderSide(color: tokens.primary, width: 2),
+          icon: Icon(
+            Icons.expand_more,
+            color: tokens.readableMuted(tokens.surfaceAlt),
+          ),
+          // The label belongs to the button, so touching it opens the list.
+          selectedItemBuilder: (context) => [
+            for (final option in options)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: _fieldLabel(tokens)),
+                    const SizedBox(height: 2),
+                    Text(
+                      labelFor(option),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens.body(17, weight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          items: [
+            for (final option in options)
+              DropdownMenuItem<T>(
+                value: option,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    labelFor(option),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: tokens.body(
+                      15,
+                      weight:
+                          option == value ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+          onChanged: (selected) => onChange(selected ?? value),
         ),
       ),
     );
@@ -64,7 +127,9 @@ class ProductSelector<T> extends StatelessWidget {
 }
 
 /// Large numeric entry with a fixed unit and no native steppers.
-class BigNumberField extends StatelessWidget {
+///
+/// The unit sits on the label's line so the number owns the whole width.
+class BigNumberField extends StatefulWidget {
   const BigNumberField({
     super.key,
     required this.label,
@@ -72,7 +137,8 @@ class BigNumberField extends StatelessWidget {
     required this.controller,
     this.focusNode,
     this.onChanged,
-    this.unitLeading = false,
+    this.onSubmitted,
+    this.textInputAction,
     this.hint = '0.00',
   });
 
@@ -81,62 +147,89 @@ class BigNumberField extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode? focusNode;
   final ValueChanged<String>? onChanged;
-
-  /// Currency units sit before the number; weight units sit after it.
-  final bool unitLeading;
+  final VoidCallback? onSubmitted;
+  final TextInputAction? textInputAction;
   final String hint;
+
+  @override
+  State<BigNumberField> createState() => _BigNumberFieldState();
+}
+
+class _BigNumberFieldState extends State<BigNumberField> {
+  FocusNode? _ownNode;
+  bool _focused = false;
+
+  FocusNode get _node => widget.focusNode ?? (_ownNode ??= FocusNode());
+
+  @override
+  void dispose() {
+    _ownNode?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.brand;
-    final unitLabel = Text(
-      unit,
-      style: tokens.body(12, weight: FontWeight.w600, color: tokens.textMuted),
-    );
-    final field = TextField(
-      controller: controller,
-      focusNode: focusNode,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'^\d*[\.,]?\d{0,2}')),
-      ],
-      style: tokens.head(22),
-      onChanged: onChanged,
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: tokens.head(22, color: tokens.textMuted),
-        border: InputBorder.none,
-        enabledBorder: InputBorder.none,
-        focusedBorder: InputBorder.none,
-        isDense: true,
-        contentPadding: EdgeInsets.zero,
-      ),
-    );
-
-    return BrandCard(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label.toUpperCase(), style: tokens.eyebrow(10)),
-          const SizedBox(height: 4),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
+    final number = tokens.head(26, height: 1.25);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _node.requestFocus,
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (focused) => setState(() => _focused = focused),
+        child: _FieldBox(
+          focused: _focused,
+          padding: const EdgeInsets.fromLTRB(10, 7, 10, 5),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              if (unitLeading) ...[
-                unitLabel,
-                const SizedBox(width: 5),
-              ],
-              Expanded(child: field),
-              if (!unitLeading) ...[
-                const SizedBox(width: 5),
-                unitLabel,
-              ],
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(widget.label, style: _fieldLabel(tokens)),
+                  ),
+                  const SizedBox(width: BrandSpace.xxs),
+                  Text(
+                    widget.unit,
+                    style: _fieldLabel(tokens)
+                        .copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+              TextField(
+                controller: widget.controller,
+                focusNode: _node,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                textInputAction: widget.textInputAction,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(
+                    RegExp(r'^\d*[\.,]?\d{0,2}'),
+                  ),
+                ],
+                style: number,
+                onChanged: widget.onChanged,
+                onSubmitted: widget.onSubmitted == null
+                    ? null
+                    : (_) => widget.onSubmitted!(),
+                decoration: InputDecoration(
+                  hintText: widget.hint,
+                  hintStyle: number.copyWith(
+                    color: tokens.readableMuted(tokens.surfaceAlt),
+                  ),
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -157,120 +250,176 @@ class CalcConceptView {
   final String unitPrice;
 }
 
-/// Subtotal, tax and total, shown above the breakdown so no scrolling is
-/// needed to read the number the customer came for.
+/// The number the customer came for, and what it is made of.
+///
+/// The total counts up once and the bar opens with it, so the eye lands on
+/// the figure and leaves knowing how much of it is tax.
 class TotalsPanel extends StatelessWidget {
   const TotalsPanel({
     super.key,
+    required this.label,
     required this.subtotal,
     required this.tax,
     required this.total,
     required this.currency,
   });
 
+  final String label;
   final double subtotal;
   final double tax;
   final double total;
   final String currency;
 
-  @override
-  Widget build(BuildContext context) => IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: _TotalTile(
-                label: 'subtotal'.tr(),
-                value: '$currency${_money(subtotal)}',
-              ),
-            ),
-            const SizedBox(width: BrandSpace.xs),
-            Expanded(
-              child: _TotalTile(
-                label: 'impuestos'.tr(),
-                value: '$currency${_money(tax)}',
-              ),
-            ),
-            const SizedBox(width: BrandSpace.xs),
-            Expanded(
-              // The total is the number they came for, so it gets twice the
-              // width — but the other two still need room for their labels.
-              flex: 2,
-              child: _TotalTile(
-                label: 'total'.tr(),
-                value: '$currency${_money(total)}',
-                emphasized: true,
-              ),
-            ),
-          ],
-        ),
-      );
-}
-
-class _TotalTile extends StatelessWidget {
-  const _TotalTile({
-    required this.label,
-    required this.value,
-    this.emphasized = false,
-  });
-
-  final String label;
-  final String value;
-  final bool emphasized;
+  static const _tabular = [FontFeature.tabularFigures()];
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.brand;
-    final radius = BorderRadius.circular(tokens.radiusSm);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.all(
-          color: emphasized ? tokens.primary : tokens.border,
-        ),
-        borderRadius: radius,
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: double.infinity,
-              color: tokens.primary,
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: tokens.body(
-                  10,
-                  weight: FontWeight.w700,
-                  color: tokens.onAccent(tokens.primary),
+    final taxed = subtotal > 0 && tax > 0;
+    final main = tokens.accessibleForeground(
+      tokens.surface,
+      preferred: tokens.primary,
+      minimumContrast: 3,
+    );
+    final rest = tokens.readableMuted(tokens.surface);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: brandMotion(context, const Duration(milliseconds: 850)),
+      curve: Curves.easeOutCubic,
+      builder: (context, shown, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            liveRegion: true,
+            excludeSemantics: true,
+            label: '$label: $currency${_money(total)}',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: tokens.body(14, weight: FontWeight.w500, color: rest),
                 ),
-              ),
-            ),
-            Container(
-              width: double.infinity,
-              color: emphasized ? tokens.surfaceAlt : tokens.surface,
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  value,
-                  style: tokens.head(
-                    emphasized ? 15 : 13,
-                    color: emphasized ? tokens.primary : tokens.text,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    '$currency${_money(total * shown)}',
+                    maxLines: 1,
+                    style: tokens
+                        .head(40, height: 1.2)
+                        .copyWith(letterSpacing: -1, fontFeatures: _tabular),
                   ),
                 ),
+              ],
+            ),
+          ),
+          if (taxed) ...[
+            const SizedBox(height: BrandSpace.sm),
+            ExcludeSemantics(
+              child: _ShareBar(
+                share: subtotal / (subtotal + tax),
+                shown: shown,
+                first: main,
+                second: rest,
               ),
             ),
           ],
-        ),
+          const SizedBox(height: BrandSpace.xs),
+          _TotalRow(
+            label: 'subtotal'.tr(),
+            value: '$currency${_money(subtotal)}',
+            mark: taxed ? main : null,
+          ),
+          Divider(height: 1, color: tokens.border),
+          _TotalRow(
+            label: 'impuestos'.tr(),
+            value: '$currency${_money(tax)}',
+            mark: taxed ? rest : null,
+          ),
+        ],
       ),
     );
   }
 }
 
-/// Itemised quote breakdown.
+class _ShareBar extends StatelessWidget {
+  const _ShareBar({
+    required this.share,
+    required this.shown,
+    required this.first,
+    required this.second,
+  });
+
+  final double share;
+  final double shown;
+  final Color first;
+  final Color second;
+
+  static const _gap = 2.0;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(BrandShape.pill),
+        child: Container(
+          height: 10,
+          color: context.brand.surfaceAlt,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = (constraints.maxWidth - _gap) * shown;
+              return Row(
+                children: [
+                  Container(width: width * share, color: first),
+                  const SizedBox(width: _gap),
+                  Container(width: width * (1 - share), color: second),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+}
+
+class _TotalRow extends StatelessWidget {
+  const _TotalRow({required this.label, required this.value, this.mark});
+
+  final String label;
+  final String value;
+
+  /// Color of this part in the bar.
+  final Color? mark;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.brand;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          if (mark != null) ...[
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: mark),
+            ),
+            const SizedBox(width: BrandSpace.xs),
+          ],
+          Expanded(child: Text(label, style: tokens.body(15))),
+          const SizedBox(width: BrandSpace.xs),
+          Text(
+            value,
+            style: tokens
+                .body(15, weight: FontWeight.w600)
+                .copyWith(fontFeatures: TotalsPanel._tabular),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Itemised quote breakdown, drawn flat inside the card that opens it.
 class ConceptTable extends StatelessWidget {
   const ConceptTable({
     super.key,
@@ -282,10 +431,10 @@ class ConceptTable extends StatelessWidget {
   final String weightUnit;
 
   static const _columns = <int, TableColumnWidth>{
-    0: FlexColumnWidth(1.6),
-    1: FlexColumnWidth(0.6),
-    2: FlexColumnWidth(0.8),
-    3: FlexColumnWidth(0.9),
+    0: FlexColumnWidth(1.5),
+    1: FlexColumnWidth(0.65),
+    2: FlexColumnWidth(0.85),
+    3: FlexColumnWidth(0.95),
   };
 
   @override
@@ -294,105 +443,74 @@ class ConceptTable extends StatelessWidget {
     if (concepts.isEmpty) {
       return const SizedBox.shrink();
     }
-    return BrandCard(
-      clip: true,
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Table(
-        columnWidths: _columns,
-        defaultVerticalAlignment: TableCellVerticalAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
+    final muted = tokens.readableMuted(tokens.surface);
+    final head = tokens.body(12, weight: FontWeight.w600, color: muted);
+    final cell = tokens
+        .body(13, weight: FontWeight.w500)
+        .copyWith(fontFeatures: TotalsPanel._tabular);
+    return Table(
+      columnWidths: _columns,
+      defaultVerticalAlignment: TableCellVerticalAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        TableRow(
+          children: [
+            _TableCell('concepto'.tr(), style: head, alignEnd: false),
+            _TableCell(weightUnit, style: head),
+            _TableCell('unitario'.tr(), style: head),
+            _TableCell('total'.tr(), style: head, last: true),
+          ],
+        ),
+        for (final concept in concepts)
           TableRow(
-            decoration: BoxDecoration(color: tokens.surfaceAlt),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: tokens.border)),
+            ),
             children: [
-              _HeadCell('concepto'.tr()),
-              _HeadCell(weightUnit),
-              _HeadCell('unitario'.tr(), alignEnd: true),
-              _HeadCell('total'.tr(), alignEnd: true),
+              _TableCell(concept.label, style: cell, alignEnd: false),
+              _TableCell(
+                concept.quantity,
+                style: cell.copyWith(color: muted),
+              ),
+              _TableCell(
+                concept.unitPrice,
+                style: cell.copyWith(color: muted),
+              ),
+              _TableCell(
+                _money(concept.amount),
+                style: cell.copyWith(fontWeight: FontWeight.w700),
+                last: true,
+              ),
             ],
           ),
-          for (final concept in concepts)
-            TableRow(
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: tokens.border)),
-              ),
-              children: [
-                _BodyCell(
-                  concept.label,
-                  weight: FontWeight.w500,
-                  muted: true,
-                ),
-                _BodyCell(concept.quantity, weight: FontWeight.w600),
-                _BodyCell(
-                  concept.unitPrice,
-                  weight: FontWeight.w600,
-                  alignEnd: true,
-                ),
-                _BodyCell(
-                  _money(concept.amount),
-                  weight: FontWeight.w700,
-                  size: 12,
-                  alignEnd: true,
-                ),
-              ],
-            ),
-        ],
-      ),
+      ],
     );
   }
 }
 
-class _HeadCell extends StatelessWidget {
-  const _HeadCell(this.label, {this.alignEnd = false});
-
-  final String label;
-  final bool alignEnd;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.brand;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-      child: Text(
-        label.toUpperCase(),
-        textAlign: alignEnd ? TextAlign.right : TextAlign.left,
-        style: tokens.eyebrow(9).copyWith(fontWeight: FontWeight.w700),
-      ),
-    );
-  }
-}
-
-class _BodyCell extends StatelessWidget {
-  const _BodyCell(
+class _TableCell extends StatelessWidget {
+  const _TableCell(
     this.value, {
-    this.weight = FontWeight.w400,
-    this.size = 11,
-    this.muted = false,
-    this.alignEnd = false,
+    required this.style,
+    this.alignEnd = true,
+    this.last = false,
   });
 
   final String value;
-  final FontWeight weight;
-  final double size;
-  final bool muted;
+  final TextStyle style;
   final bool alignEnd;
+  final bool last;
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = context.brand;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-      child: Text(
-        value,
-        textAlign: alignEnd ? TextAlign.right : TextAlign.left,
-        style: tokens.body(
-          size,
-          weight: weight,
-          color: muted ? tokens.textMuted : tokens.text,
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.only(top: 9, bottom: 9, right: last ? 0 : 6),
+        child: Text(
+          value,
+          textAlign: alignEnd ? TextAlign.right : TextAlign.left,
+          style: style,
         ),
-      ),
-    );
-  }
+      );
 }
 
-String _money(double value) => value.toStringAsFixed(2);
+String _money(double value) =>
+    intl.NumberFormat('#,##0.00', 'en_US').format(value);

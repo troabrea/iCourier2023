@@ -241,7 +241,7 @@ class _SucursalesPageState extends State<SucursalesPage>
                               ),
                             )
                           else
-                            BranchList(
+                            BrandList(
                               children: [
                                 for (var index = 0;
                                     index < branches.length;

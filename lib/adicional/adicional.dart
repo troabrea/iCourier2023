@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../asistente/assistant_action.dart';
 import '../design_system/brand_foundations.dart';
 import '../design_system/brand_states.dart';
+import '../design_system/content_components.dart';
 import '../design_system/core_components.dart';
 import '../design_system/overlay_components.dart';
 import '../helpers/contact_action.dart';
@@ -66,6 +67,50 @@ class _AdicionalInfoPageState extends State<AdicionalInfoPage> {
           final tabs = config.navigation.tabs.toSet();
           final hasAbout =
               data.company.mision.isNotEmpty || data.company.vision.isNotEmpty;
+          final reading = [
+            if (!tabs.contains(TabModule.services))
+              _MoreRow(
+                glyph: BrandIcons.services,
+                label: 'nuestros_servicios'.tr(),
+                onTap: () => context.push(AppRoutes.services),
+              ),
+            if (!tabs.contains(TabModule.news))
+              _MoreRow(
+                glyph: BrandIcons.headlines,
+                label: 'noticias'.tr(),
+                onTap: () => context.push(AppRoutes.news),
+              ),
+            if (data.company.hasPreguntas)
+              _MoreRow(
+                glyph: BrandIcons.questions,
+                label: 'preguntas_frecuentes'.tr(),
+                onTap: () => context.push(AppRoutes.faq),
+              ),
+            if (hasAbout)
+              _MoreRow(
+                glyph: BrandIcons.aboutUs,
+                label: 'sobre_nosotros'.tr(),
+                onTap: () => _showAbout(data.company),
+              ),
+          ];
+          final help = [
+            if (data.company.correoServicio.trim().isNotEmpty)
+              _MoreRow(
+                glyph: BrandIcons.customerService,
+                label: 'servicio_al_cliente'.tr(),
+                onTap: () => _openExternal(data.company.correoServicio),
+                external: true,
+              ),
+            if (data.company.twitter.trim().isNotEmpty)
+              _MoreRow(
+                glyph: BrandIcons.support,
+                label: config.slug == 'blumbox'
+                    ? 'ticket_de_ayuda'.tr()
+                    : 'solicitar_soporte'.tr(),
+                onTap: () => _openExternal(data.company.twitter),
+                external: true,
+              ),
+          ];
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(
@@ -76,42 +121,27 @@ class _AdicionalInfoPageState extends State<AdicionalInfoPage> {
             ),
             children: [
               _ProfileRow(profile: data.profile, config: config),
-              const SizedBox(height: 10),
-              _MoreRow(
-                label: 'nuestros_servicios'.tr(),
-                route: AppRoutes.services,
-                visible: !tabs.contains(TabModule.services),
-              ),
-              _MoreRow(
-                label: 'noticias'.tr(),
-                route: AppRoutes.news,
-                visible: !tabs.contains(TabModule.news),
-              ),
-              _MoreRow(
-                label: 'preguntas_frecuentes'.tr(),
-                route: AppRoutes.faq,
-                visible: data.company.hasPreguntas,
-              ),
-              _MoreRow(
-                label: 'servicio_al_cliente'.tr(),
-                onTap: () => _openExternal(data.company.correoServicio),
-                visible: data.company.correoServicio.trim().isNotEmpty,
-                external: true,
-              ),
-              _MoreRow(
-                label: config.slug == 'blumbox'
-                    ? 'ticket_de_ayuda'.tr()
-                    : 'solicitar_soporte'.tr(),
-                onTap: () => _openExternal(data.company.twitter),
-                visible: data.company.twitter.trim().isNotEmpty,
-                external: true,
-              ),
-              if (hasAbout)
-                _MoreRow(
-                  label: 'sobre_nosotros'.tr(),
-                  onTap: () => _showAbout(data.company),
+              if (reading.isNotEmpty) ...[
+                const SizedBox(height: BrandSpace.md),
+                BrandList(children: reading),
+              ],
+              if (help.isNotEmpty) ...[
+                const SizedBox(height: BrandSpace.lg),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'necesitas_ayuda'.tr(),
+                    style: tokens.body(
+                      15,
+                      weight: FontWeight.w600,
+                      color: tokens.readableMuted(tokens.bg),
+                    ),
+                  ),
                 ),
-              const SizedBox(height: 18),
+                const SizedBox(height: BrandSpace.xs),
+                BrandList(children: help),
+              ],
+              const SizedBox(height: BrandSpace.md),
               SocialMediaLinks(
                 empresa: data.company,
                 userProfile: data.profile,
@@ -120,7 +150,7 @@ class _AdicionalInfoPageState extends State<AdicionalInfoPage> {
               Text(
                 'version_info'.tr(args: [data.version]),
                 textAlign: TextAlign.center,
-                style: tokens.body(12, color: tokens.textMuted),
+                style: tokens.body(13, color: tokens.readableMuted(tokens.bg)),
               ),
             ],
           );
@@ -181,22 +211,23 @@ class _ProfileRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.brand;
     final name = profile.nombre.isEmpty ? config.name : profile.nombre;
+    final avatar = tokens.softAccentPair(tokens.primary, minimumContrast: 4.5);
     return BrandCard(
       onTap: () => context.push(AppRoutes.idCard),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
         children: [
           Container(
-            width: 42,
-            height: 42,
+            width: 48,
+            height: 48,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: tokens.accentWash(tokens.primary),
+              color: avatar.background,
               shape: BoxShape.circle,
             ),
             child: Text(
               name.characters.first.toUpperCase(),
-              style: tokens.head(16, color: tokens.primary),
+              style: tokens.head(19, color: avatar.foreground),
             ),
           ),
           const SizedBox(width: BrandSpace.sm),
@@ -208,7 +239,7 @@ class _ProfileRow extends StatelessWidget {
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tokens.body(14, weight: FontWeight.w700),
+                  style: tokens.body(17, weight: FontWeight.w600, height: 1.25),
                 ),
                 Text(
                   [profile.cuenta, profile.nombreSucursal]
@@ -216,7 +247,10 @@ class _ProfileRow extends StatelessWidget {
                       .join(' · '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tokens.body(11, color: tokens.textMuted),
+                  style: tokens.body(
+                    14,
+                    color: tokens.readableMuted(tokens.surface),
+                  ),
                 ),
               ],
             ),
@@ -228,49 +262,60 @@ class _ProfileRow extends StatelessWidget {
   }
 }
 
-/// One navigation row of the more screen.
+/// One destination inside [BrandList]; the trailing mark says whether it stays
+/// in the app or leaves it.
 class _MoreRow extends StatelessWidget {
   const _MoreRow({
+    required this.glyph,
     required this.label,
-    this.route,
-    this.onTap,
-    this.visible = true,
+    required this.onTap,
     this.external = false,
   });
 
+  final String glyph;
   final String label;
-  final String? route;
-  final VoidCallback? onTap;
-  final bool visible;
+  final VoidCallback onTap;
   final bool external;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.brand;
-    if (!visible) {
-      return const SizedBox.shrink();
-    }
-    return BrandCard(
-      onTap: onTap ?? (route == null ? null : () => context.push(route!)),
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: tokens.body(14, weight: FontWeight.w600),
+    return Material(
+      color: tokens.surface,
+      child: Semantics(
+        button: true,
+        hint: external ? 'abre_enlace_externo'.tr() : null,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+            child: Row(
+              children: [
+                BrandActionGlyph(asset: glyph),
+                const SizedBox(width: BrandSpace.xs),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: tokens.body(
+                      16,
+                      weight: FontWeight.w600,
+                      height: 1.3,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: BrandSpace.xs),
+                if (external)
+                  Icon(
+                    Icons.open_in_new_rounded,
+                    size: 20,
+                    color: tokens.readableMuted(tokens.surface),
+                  )
+                else
+                  const BrandChevron(),
+              ],
             ),
           ),
-          if (external)
-            Icon(
-              Icons.open_in_new_rounded,
-              size: 20,
-              color: tokens.textMuted,
-            )
-          else
-            const BrandChevron(),
-        ],
+        ),
       ),
     );
   }
@@ -290,20 +335,20 @@ class _AboutSheet extends StatelessWidget {
       maxHeightFactor: 0.8,
       children: [
         if (company.mision.isNotEmpty) ...[
-          Text('mision'.tr(), style: tokens.head(15)),
+          Text('mision'.tr(), style: tokens.head(17)),
           const SizedBox(height: 6),
           Text(
             company.mision,
-            style: tokens.body(13, color: tokens.textMuted, height: 1.5),
+            style: tokens.body(15, height: 1.5),
           ),
           const SizedBox(height: BrandSpace.md),
         ],
         if (company.vision.isNotEmpty) ...[
-          Text('vision'.tr(), style: tokens.head(15)),
+          Text('vision'.tr(), style: tokens.head(17)),
           const SizedBox(height: 6),
           Text(
             company.vision,
-            style: tokens.body(13, color: tokens.textMuted, height: 1.5),
+            style: tokens.body(15, height: 1.5),
           ),
         ],
       ],

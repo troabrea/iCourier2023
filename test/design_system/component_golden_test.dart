@@ -159,6 +159,15 @@ List<MapEntry<String, Widget Function()>> _fixtures() {
       ),
     ),
     MapEntry(
+      'brand_tab_bar_open',
+      () => BrandTabBar(
+        modules: BrandNavigationConfig.standard().tabs,
+        index: 1,
+        onTap: (_) {},
+        logoMark: 'images/bmcargo/icon.png',
+      ),
+    ),
+    MapEntry(
       'quick_action_grid',
       () => const QuickActionGrid(
         actions: [
@@ -208,6 +217,7 @@ List<MapEntry<String, Widget Function()>> _fixtures() {
     MapEntry(
       'product_selector',
       () => ProductSelector<String>(
+        label: 'Servicio',
         options: const ['Aéreo', 'Marítimo', 'Express'],
         value: 'Aéreo',
         labelFor: (value) => value,
@@ -229,7 +239,7 @@ List<MapEntry<String, Widget Function()>> _fixtures() {
     // after the branch has shut for the weekend.
     MapEntry(
       'branch_row',
-      () => BranchList(
+      () => BrandList(
         children: [
           BranchRow(branch: branch, at: DateTime(2026, 8, 12, 10, 30)),
         ],
@@ -237,7 +247,7 @@ List<MapEntry<String, Widget Function()>> _fixtures() {
     ),
     MapEntry(
       'branch_row_closed',
-      () => BranchList(
+      () => BrandList(
         children: [
           BranchRow(
             branch: branch,
@@ -251,7 +261,7 @@ List<MapEntry<String, Widget Function()>> _fixtures() {
     // has to hold its own against a neighbour, not against white space.
     MapEntry(
       'branch_list',
-      () => BranchList(
+      () => BrandList(
         children: [
           BranchRow(
             branch: branch,
@@ -267,9 +277,9 @@ List<MapEntry<String, Widget Function()>> _fixtures() {
         ],
       ),
     ),
-    const MapEntry('service_card', _serviceCard),
+    const MapEntry('service_row', _serviceRow),
     const MapEntry('faq_accordion', _faqAccordion),
-    MapEntry('news_card', () => NewsCard(news: news)),
+    MapEntry('news_row', () => NewsRow(news: news, onTap: () {})),
     MapEntry('message_row', () => MessageRow(message: message)),
     const MapEntry('confirm_dialog', _confirmDialog),
     const MapEntry('tip_bubble', _tipBubble),
@@ -308,6 +318,7 @@ Widget _selectionSummaryBar() => const SelectionSummaryBar(
     );
 
 Widget _totalsPanel() => const TotalsPanel(
+      label: 'Total Estimado de Flete',
       subtotal: 250,
       tax: 68.75,
       total: 318.75,
@@ -331,7 +342,7 @@ Widget _conceptTable() => const ConceptTable(
       ],
     );
 
-Widget _serviceCard() => const ServiceCard(
+Widget _serviceRow() => const ServiceRow(
       title: 'Consolidación',
       description: 'Agrupa tus compras en un solo envío.',
     );
