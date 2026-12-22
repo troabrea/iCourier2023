@@ -410,6 +410,11 @@ collapses into a blob when tinted.
   no room for one that can be read. The name stays in the semantics label. The open
   tab sits on a soft block from `softAccentPair(primary)` that slides between tabs;
   the rest are muted. Selection on the centre button is a 2px primary ring.
+- **iPhone Duo, closed or open sideways:** the system keeps the clock in a column on the right, so the
+  dock stands vertically under it, on a full-height band of `bg` in either theme. The
+  content keeps the rest of the width. The side inset decides it, not the model name.
+  Open is the only state where a phone rotates (`AppDelegate.swift`).
+  Stacked screens leave the same column empty (`StatusColumn`).
 - **Shape of the set:** five slots, home at index 2, enforced at config-parse time.
 
 ### Home actions

@@ -10,6 +10,7 @@ import '../design_system/overlay_components.dart';
 import '../services/app_events.dart';
 import '../services/courier_service.dart';
 import '../services/model/login_model.dart';
+import '../navigation/status_column.dart';
 
 /// Linked accounts, presented with the same switcher the brand header opens.
 ///
@@ -121,9 +122,11 @@ class _CuentasUsuarioState extends State<CuentasUsuario> {
     Navigator.of(context).pop();
     await navigator.push<void>(
       MaterialPageRoute<void>(
-        builder: (context) => AppBrowser(
-          initialUrl: uri.toString(),
-          title: 'editar_perfil'.tr(),
+        builder: (context) => StatusColumn(
+          child: AppBrowser(
+            initialUrl: uri.toString(),
+            title: 'editar_perfil'.tr(),
+          ),
         ),
       ),
     );

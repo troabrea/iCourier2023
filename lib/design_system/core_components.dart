@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../domain/package_stage.dart';
 import '../services/model/recepcion.dart';
 import '../theme/brand_config.dart';
+import '../navigation/status_column.dart';
 import '../theme/brand_tokens.dart';
 import 'brand_foundations.dart';
 import 'motion_components.dart';
@@ -573,6 +574,11 @@ class _ScreenHeaderState extends State<ScreenHeader> {
         BrandSpace.xs -
         BrandSpace.xxs -
         ScreenHeader._skirtSlack;
+    // The slack under the row balances the clock above it. With the clock at
+    // the side, as on iPhone Duo, nothing is above and the row is centred.
+    final slackAbove = StatusColumn.clockIsAside(context)
+        ? (ScreenHeader._skirtSlack + BrandSpace.xxs - BrandSpace.xs) / 2
+        : 0.0;
     return BrandStatusBar(
       child: ClipRRect(
         borderRadius: const BorderRadius.vertical(
@@ -611,11 +617,13 @@ class _ScreenHeaderState extends State<ScreenHeader> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(
+                        padding: EdgeInsets.fromLTRB(
                           BrandSpace.lg,
-                          BrandSpace.xs,
+                          BrandSpace.xs + slackAbove,
                           BrandSpace.lg,
-                          BrandSpace.xxs + ScreenHeader._skirtSlack,
+                          BrandSpace.xxs +
+                              ScreenHeader._skirtSlack -
+                              slackAbove,
                         ),
                         // Pinned so a Material icon button cannot stretch the row past
                         // what preferredSize reserved.
@@ -749,6 +757,7 @@ class BrandTabBar extends StatelessWidget {
     this.logoMarkTint,
     this.trailing,
     this.trailingGap,
+    this.axis = Axis.horizontal,
   });
 
   final List<TabModule> modules;
@@ -771,6 +780,10 @@ class BrandTabBar extends StatelessWidget {
   /// the artwork covers anyway.
   final double? trailingGap;
 
+  /// Vertical when the dock stands in a side column instead of floating at the
+  /// bottom. The column owns the insets then, so the dock adds none.
+  final Axis axis;
+
   /// Height of the row that holds every destination.
   static const double _rowHeight = 52;
 
@@ -790,6 +803,29 @@ class BrandTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.brand;
     final homeIndex = modules.indexOf(TabModule.home);
+    if (axis == Axis.vertical) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _dock(
+            tokens,
+            padding: const EdgeInsets.symmetric(
+              horizontal: 6,
+              vertical: BrandSpace.xs,
+            ),
+            child: SizedBox(
+              width: _rowHeight,
+              height: _rowHeight * modules.length,
+              child: _slots(context, _rowHeight * modules.length, homeIndex),
+            ),
+          ),
+          if (trailing != null) ...[
+            SizedBox(height: trailingGap ?? BrandSpace.sm),
+            SizedBox.square(dimension: 56, child: trailing),
+          ],
+        ],
+      );
+    }
     return SafeArea(
       top: false,
       child: Padding(
@@ -803,14 +839,8 @@ class BrandTabBar extends StatelessWidget {
           builder: (context, constraints) {
             final hasTrailing = trailing != null;
             final compact = hasTrailing && constraints.maxWidth < 324;
-            final dock = Container(
-              key: const ValueKey('brand-tab-dock'),
-              decoration: BoxDecoration(
-                color: tokens.surface,
-                border: Border.all(color: tokens.border),
-                borderRadius: BorderRadius.circular(BrandShape.tabDock),
-                boxShadow: BrandElevation.dock,
-              ),
+            final dock = _dock(
+              tokens,
               padding: EdgeInsets.symmetric(
                 horizontal: compact ? 0 : BrandSpace.xs,
                 vertical: 6,
@@ -842,21 +872,42 @@ class BrandTabBar extends StatelessWidget {
     );
   }
 
+  Widget _dock(
+    BrandTokens tokens, {
+    required EdgeInsets padding,
+    required Widget child,
+  }) =>
+      Container(
+        key: const ValueKey('brand-tab-dock'),
+        decoration: BoxDecoration(
+          color: tokens.surface,
+          border: Border.all(color: tokens.border),
+          borderRadius: BorderRadius.circular(BrandShape.tabDock),
+          boxShadow: BrandElevation.dock,
+        ),
+        padding: padding,
+        child: child,
+      );
+
   /// Equal slots, with a soft block that slides behind the open glyph.
-  Widget _slots(BuildContext context, double width, int homeIndex) {
+  Widget _slots(BuildContext context, double extent, int homeIndex) {
     final tokens = context.brand;
-    final slotWidth = width / modules.length;
-    final pillWidth = math.min(slotWidth, _rowHeight);
+    final vertical = axis == Axis.vertical;
+    final slotExtent = extent / modules.length;
+    final pillExtent = math.min(slotExtent, _rowHeight);
+    final pillStart = slotExtent * index + (slotExtent - pillExtent) / 2;
     final duration = brandMotion(context, const Duration(milliseconds: 280));
     return Stack(
       children: [
         AnimatedPositioned(
           duration: duration,
           curve: Curves.easeOutCubic,
-          left: slotWidth * index + (slotWidth - pillWidth) / 2,
-          width: pillWidth,
-          top: 0,
-          bottom: 0,
+          left: vertical ? 0 : pillStart,
+          right: vertical ? 0 : null,
+          width: vertical ? null : pillExtent,
+          top: vertical ? pillStart : 0,
+          bottom: vertical ? null : 0,
+          height: vertical ? pillExtent : null,
           // Home has its own ring, so the block fades away behind it.
           child: AnimatedOpacity(
             duration: duration,
@@ -870,7 +921,8 @@ class BrandTabBar extends StatelessWidget {
             ),
           ),
         ),
-        Row(
+        Flex(
+          direction: axis,
           children: [
             for (var slot = 0; slot < modules.length; slot++)
               Expanded(

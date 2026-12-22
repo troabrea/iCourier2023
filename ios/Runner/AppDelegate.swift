@@ -73,6 +73,19 @@ private enum WidgetSessionKeychain {
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
+  /// Info.plist keeps every iPhone upright, launch screen included. The open
+  /// iPhone Duo is the one phone screen wide enough to rotate.
+  override func application(
+    _ application: UIApplication,
+    supportedInterfaceOrientationsFor window: UIWindow?
+  ) -> UIInterfaceOrientationMask {
+    if UIDevice.current.userInterfaceIdiom == .pad {
+      return .all
+    }
+    let size = window?.bounds.size ?? .zero
+    return min(size.width, size.height) >= 600 ? .allButUpsideDown : .portrait
+  }
+
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
@@ -189,6 +202,28 @@ private enum WidgetSessionKeychain {
       didReceiveRemoteNotification: userInfo,
       fetchCompletionHandler: completionHandler
     )
+  }
+}
+
+/// Opening the iPhone Duo swaps the screen under a running app, and iOS keeps
+/// the orientations it was given for the closed one until told to ask again.
+@objc(SceneDelegate)
+class SceneDelegate: FlutterSceneDelegate {
+  override func windowScene(
+    _ windowScene: UIWindowScene,
+    didUpdate previousCoordinateSpace: UICoordinateSpace,
+    interfaceOrientation previousInterfaceOrientation: UIInterfaceOrientation,
+    traitCollection previousTraitCollection: UITraitCollection
+  ) {
+    // No super call: Flutter declares this method but does not implement it.
+    guard #available(iOS 16.0, *),
+          windowScene.coordinateSpace.bounds.size != previousCoordinateSpace.bounds.size
+    else {
+      return
+    }
+    for window in windowScene.windows {
+      window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+    }
   }
 }
 

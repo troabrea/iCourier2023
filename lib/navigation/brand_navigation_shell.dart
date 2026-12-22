@@ -10,6 +10,7 @@ import '../design_system/core_components.dart';
 import '../services/courier_service.dart';
 import '../theme/brand_config.dart';
 import 'router_session.dart';
+import 'status_column.dart';
 
 class BrandNavigationShell extends StatelessWidget {
   const BrandNavigationShell({
@@ -25,13 +26,17 @@ class BrandNavigationShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: navigationShell,
-      bottomNavigationBar: _navigationBar(),
+    final sideDock = StatusColumn.isIn(MediaQuery.of(context));
+    return StatusColumn(
+      dock: sideDock ? _navigationBar(Axis.vertical) : null,
+      child: Scaffold(
+        body: navigationShell,
+        bottomNavigationBar: sideDock ? null : _navigationBar(Axis.horizontal),
+      ),
     );
   }
 
-  Widget _navigationBar() {
+  Widget _navigationBar(Axis axis) {
     final session =
         GetIt.I.isRegistered<RouterSession>() ? GetIt.I<RouterSession>() : null;
     final courier = GetIt.I.isRegistered<CourierService>()
@@ -45,6 +50,7 @@ class BrandNavigationShell extends StatelessWidget {
           logoMarkTint: config.assets.logoMarkTint,
           trailing: trailing,
           trailingGap: trailingGap,
+          axis: axis,
           onTap: (index) {
             unawaited(onTabSelected(index));
             navigationShell.goBranch(

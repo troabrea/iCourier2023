@@ -167,8 +167,12 @@ Future<void> mainShared(AppInfo appInfo) async {
   );
 
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setPreferredOrientations(
-      [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
+  // On iOS, AppDelegate decides, because only it can make iOS turn the app when
+  // an iPhone Duo opens.
+  if (!Platform.isIOS) {
+    SystemChrome.setPreferredOrientations(
+        [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
+  }
 
   //final secret = Platform.isAndroid ? appInfo.androidAnalyticsAppId : appInfo.iphoneAnalyticsAppId;
 

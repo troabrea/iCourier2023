@@ -19,6 +19,7 @@ void main() {
     double width = 384,
     bool assistant = true,
     ValueChanged<int>? onTap,
+    Axis axis = Axis.horizontal,
   }) async {
     tester.view.physicalSize = Size(width, 800);
     tester.view.devicePixelRatio = 1;
@@ -37,6 +38,7 @@ void main() {
               logoMark: config.assets.logoMark,
               trailing: assistant ? const SizedBox() : null,
               trailingGap: assistant ? 4 : null,
+              axis: axis,
             ),
           ),
         ),
@@ -93,6 +95,29 @@ void main() {
   testWidgets('tocar una pestaña avisa cuál fue', (tester) async {
     int? tapped;
     await pump(tester, index: 0, onTap: (index) => tapped = index);
+    await tester.tap(find.byKey(const ValueKey('brand-tab-slot-3')));
+    expect(tapped, 3);
+  });
+
+  testWidgets('en vertical apila las pestañas y el bloque sigue a la abierta',
+      (tester) async {
+    int? tapped;
+    for (final index in [0, 1, 3, 4]) {
+      await pump(
+        tester,
+        index: index,
+        axis: Axis.vertical,
+        onTap: (index) => tapped = index,
+      );
+      expect(
+        tester.getCenter(find.byKey(const ValueKey('brand-tab-pill'))),
+        offsetMoreOrLessEquals(slot(tester, index).center, epsilon: 0.5),
+      );
+    }
+    for (var i = 1; i < 5; i++) {
+      expect(slot(tester, i).top, slot(tester, i - 1).bottom);
+      expect(slot(tester, i).height, greaterThanOrEqualTo(44));
+    }
     await tester.tap(find.byKey(const ValueKey('brand-tab-slot-3')));
     expect(tapped, 3);
   });

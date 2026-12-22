@@ -45,6 +45,7 @@ import 'brand_navigation_shell.dart';
 import 'pending_destination_store.dart';
 import 'router_session.dart';
 import 'selected_tab_store.dart';
+import 'status_column.dart';
 
 abstract final class AppRouter {
   static GoRouter create({
@@ -64,7 +65,7 @@ abstract final class AppRouter {
     );
     final tabModules = config.navigation.tabs.toSet();
     final routes = <RouteBase>[
-      GoRoute(
+      _screenRoute(
         path: AppRoutes.newsDetailPattern,
         name: 'news-detail',
         builder: (context, state) {
@@ -77,7 +78,7 @@ abstract final class AppRouter {
           );
         },
       ),
-      GoRoute(
+      _screenRoute(
         path: AppRoutes.login,
         name: 'login',
         builder: (context, state) => const CourierPage(),
@@ -112,19 +113,19 @@ abstract final class AppRouter {
       // A module the brand did not put in a tab is still reachable, but as a
       // stacked screen: it gets a back button and drops the tab-root chrome.
       ...TabModule.values.where((module) => !tabModules.contains(module)).map(
-            (module) => GoRoute(
+            (module) => _screenRoute(
               path: _path(module),
               name: module.name,
               builder: (context, state) => _screen(module),
             ),
           ),
       if (kDebugMode)
-        GoRoute(
+        _screenRoute(
           path: AppRoutes.componentGallery,
           name: 'component-gallery',
           builder: (context, state) => ComponentGallery(config: config),
         ),
-      GoRoute(
+      _screenRoute(
         path: AppRoutes.receptions,
         name: 'receptions',
         builder: (context, state) => _AsyncRoute<List<Recepcion>>(
@@ -155,7 +156,7 @@ abstract final class AppRouter {
           ),
         ),
       ),
-      GoRoute(
+      _screenRoute(
         path: AppRoutes.packagePattern,
         name: 'package',
         builder: (context, state) => _PackageRoute(
@@ -164,7 +165,7 @@ abstract final class AppRouter {
           showInvoice: false,
         ),
         routes: [
-          GoRoute(
+          _screenRoute(
             path: 'factura',
             name: 'package-invoice',
             builder: (context, state) => _PackageRoute(
@@ -175,7 +176,7 @@ abstract final class AppRouter {
           ),
         ],
       ),
-      GoRoute(
+      _screenRoute(
         path: AppRoutes.available,
         name: 'available',
         builder: (context, state) =>
@@ -199,7 +200,7 @@ abstract final class AppRouter {
           ),
         ),
       ),
-      GoRoute(
+      _screenRoute(
         path: AppRoutes.tracking,
         name: 'tracking',
         // `<scheme>://rastreo?q=` preloads and runs the search.
@@ -207,7 +208,7 @@ abstract final class AppRouter {
           initialQuery: state.uri.queryParameters['q'] ?? '',
         ),
       ),
-      GoRoute(
+      _screenRoute(
         path: AppRoutes.accounts,
         name: 'accounts',
         builder: (context, state) => _AsyncRoute<UserProfile>(
@@ -223,12 +224,12 @@ abstract final class AppRouter {
           ),
         ),
       ),
-      GoRoute(
+      _screenRoute(
         path: AppRoutes.history,
         name: 'history',
         builder: (context, state) => const ConsultaHistoricaPage(),
       ),
-      GoRoute(
+      _screenRoute(
         path: AppRoutes.invoices,
         name: 'invoices',
         builder: (context, state) => _AsyncRoute<Empresa>(
@@ -237,12 +238,12 @@ abstract final class AppRouter {
           builder: (context, company) => FacturadosPage(empresa: company),
         ),
       ),
-      GoRoute(
+      _screenRoute(
         path: AppRoutes.accountStatement,
         name: 'account-statement',
         builder: (context, state) => const EstadoDeCuenta(),
       ),
-      GoRoute(
+      _screenRoute(
         path: AppRoutes.onlinePayment,
         name: 'online-payment',
         builder: (context, state) {
@@ -255,17 +256,17 @@ abstract final class AppRouter {
           return AppBrowser(initialUrl: url, title: 'pago_en_linea'.tr());
         },
       ),
-      GoRoute(
+      _screenRoute(
         path: AppRoutes.assistant,
         name: 'assistant',
         builder: (context, state) => const AsistentePage(),
       ),
-      GoRoute(
+      _screenRoute(
         path: AppRoutes.faq,
         name: 'faq',
         builder: (context, state) => const PreguntasPage(),
       ),
-      GoRoute(
+      _screenRoute(
         path: AppRoutes.idCard,
         name: 'id-card',
         builder: (context, state) => _AsyncRoute<UserProfile>(
@@ -282,17 +283,17 @@ abstract final class AppRouter {
           ),
         ),
       ),
-      GoRoute(
+      _screenRoute(
         path: AppRoutes.messages,
         name: 'messages',
         builder: (context, state) => const MensajesUsuario(),
       ),
-      GoRoute(
+      _screenRoute(
         path: AppRoutes.prealert,
         name: 'prealert',
         builder: (context, state) => const PrealertasRealizadas(),
         routes: [
-          GoRoute(
+          _screenRoute(
             path: 'nueva',
             name: 'new-prealert',
             builder: (context, state) => const CrearPreAlertaPage(),
@@ -341,6 +342,22 @@ abstract final class AppRouter {
       },
     );
   }
+
+  /// A screen outside the tab shell. Every one is built here so none can
+  /// forget the column iPhone Duo keeps for the clock.
+  static GoRoute _screenRoute({
+    required String path,
+    required String name,
+    required GoRouterWidgetBuilder builder,
+    List<RouteBase> routes = const [],
+  }) =>
+      GoRoute(
+        path: path,
+        name: name,
+        builder: (context, state) =>
+            StatusColumn(child: Builder(builder: (c) => builder(c, state))),
+        routes: routes,
+      );
 
   static String _path(TabModule module) => module.location;
 
