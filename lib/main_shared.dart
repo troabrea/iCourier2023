@@ -87,6 +87,17 @@ Future<void> setupFlutterNotifications(String pushDefaultTopic) async {
   }
 }
 
+/// Prepares notifications while the first screen is already being drawn.
+Future<void> _startMessaging(String defaultTopic) async {
+  try {
+    await setupFlutterNotifications(defaultTopic);
+    await FirebaseMessaging.instance.getAPNSToken();
+    await FirebaseMessaging.instance.requestPermission();
+  } on Exception catch (error) {
+    debugPrint('Notification setup failed: $error');
+  }
+}
+
 Future<void> mainShared(AppInfo appInfo) async {
   WidgetsFlutterBinding.ensureInitialized();
   registerFontLicenses();
@@ -105,13 +116,13 @@ Future<void> mainShared(AppInfo appInfo) async {
 
   final initiallyLoggedIn =
       (await cache.load('sessionId', '')).toString().isNotEmpty;
+  final initialAccount = (await cache.load('userAccount', '')).toString();
+  final initialName = (await cache.load('userName', '')).toString();
   final preferences = await SharedPreferences.getInstance();
 
   await Firebase.initializeApp(options: appInfo.appFirebaseOptions);
 
-  await setupFlutterNotifications(appInfo.pushChannelTopic);
-  await FirebaseMessaging.instance.getAPNSToken();
-  FirebaseMessaging.instance.requestPermission();
+  unawaited(_startMessaging(appInfo.pushChannelTopic));
   // Set the background messaging handler early on, as a named top-level function
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
@@ -134,9 +145,7 @@ Future<void> mainShared(AppInfo appInfo) async {
     ));
   });
   if (initiallyLoggedIn) {
-    await courierService.setAssistantAccount(
-      (await cache.load('userAccount', '')).toString(),
-    );
+    unawaited(courierService.setAssistantAccount(initialAccount));
   }
   GetIt.I.registerSingleton<event.Event<LogoutRequested>>(
       event.Event<LogoutRequested>());
@@ -197,6 +206,8 @@ Future<void> mainShared(AppInfo appInfo) async {
       path: 'translations',
       child: MyApp(
         initiallyLoggedIn: initiallyLoggedIn,
+        initialAccount: initialAccount,
+        initialName: initialName,
         preferences: preferences,
       )));
 }
@@ -205,10 +216,14 @@ class MyApp extends StatefulWidget {
   const MyApp({
     super.key,
     required this.initiallyLoggedIn,
+    required this.initialAccount,
+    required this.initialName,
     required this.preferences,
   });
 
   final bool initiallyLoggedIn;
+  final String initialAccount;
+  final String initialName;
   final SharedPreferences preferences;
 
   @override
@@ -228,6 +243,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     super.initState();
     routerSession = RouterSession(
       initiallyLoggedIn: widget.initiallyLoggedIn,
+      initialAccount: widget.initialAccount,
+      initialName: widget.initialName,
       loginChanges: GetIt.I<event.Event<LoginChanged>>(),
     );
     // The header assistant action needs the session too, and it is placed by

@@ -8,15 +8,19 @@ final class RouterSession extends ChangeNotifier {
   RouterSession({
     required bool initiallyLoggedIn,
     required Event<LoginChanged> loginChanges,
+    String initialAccount = '',
+    String initialName = '',
   })  : _isLoggedIn = initiallyLoggedIn,
+        _account = initialAccount,
+        _name = initialName,
         _loginChanges = loginChanges {
     _loginChanges.subscribe(_onLoginChanged);
   }
 
   final Event<LoginChanged> _loginChanges;
   bool _isLoggedIn;
-  String _account = '';
-  String _name = '';
+  String _account;
+  String _name;
   int _accountRevision = 0;
 
   bool get isLoggedIn => _isLoggedIn;

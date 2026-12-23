@@ -39,18 +39,22 @@ class CourierBloc extends Bloc<CourierEvent, CourierState> {
 
     on<CheckLoggedEvent>((event, emit) async {
       emit(CourierIsBusyState());
-      var empresa = (await courierService.getEmpresa(retryEmtpy: true));
-      _registerUrl = empresa.registerUrl;
-      var sessionId = (await cache.load('sessionId', '')).toString();
-      var cuenta = (await cache.load('userAccount', '')).toString();
-      var nombre = (await cache.load('userName', '')).toString();
-      var isLogged = sessionId.isNotEmpty && cuenta.isNotEmpty;
+      final sessionId = (await cache.load('sessionId', '')).toString();
+      final cuenta = (await cache.load('userAccount', '')).toString();
+      final nombre = (await cache.load('userName', '')).toString();
+      final isLogged = sessionId.isNotEmpty && cuenta.isNotEmpty;
+      // Only the login needs the company record, for its registration link. A
+      // customer with a session goes straight in and it loads behind.
       if (isLogged) {
         emit(const CourierIsLoggedState());
-      } else {
-        emit(CourierIsNotLoggedState(null, _registerUrl));
+        loginChanged.broadcast(LoginChanged(true, cuenta, nombre));
       }
-      loginChanged.broadcast(LoginChanged(isLogged, cuenta, nombre));
+      final empresa = await courierService.getEmpresa(retryEmtpy: true);
+      _registerUrl = empresa.registerUrl;
+      if (!isLogged) {
+        emit(CourierIsNotLoggedState(null, _registerUrl));
+        loginChanged.broadcast(LoginChanged(false, cuenta, nombre));
+      }
     });
 
     on<TryLoginEvent>((event, emit) async {
@@ -71,7 +75,8 @@ class CourierBloc extends Bloc<CourierEvent, CourierState> {
             .broadcast(LoginChanged(true, event.usuario, loginResult.nombre));
         emit(const CourierIsLoggedState());
       } else {
-        emit(CourierIsNotLoggedState(LoginFailure.invalidCredentials, _registerUrl));
+        emit(CourierIsNotLoggedState(
+            LoginFailure.invalidCredentials, _registerUrl));
       }
     });
 

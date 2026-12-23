@@ -128,20 +128,23 @@ abstract final class AppRouter {
       _screenRoute(
         path: AppRoutes.receptions,
         name: 'receptions',
-        builder: (context, state) => _AsyncRoute<List<Recepcion>>(
+        builder: (context, state) => _AsyncRoute<_StoredReceptions>(
           title: 'recepciones'.tr(),
           load: () async {
-            final receptions =
-                await GetIt.I<CourierService>().getRecepciones(false);
+            final stored = await _storedReceptions();
             if (state.uri.queryParameters['retenido'] == 'true') {
-              return receptions
-                  .where((reception) => reception.estaRetenido)
-                  .toList(growable: false);
+              return (
+                receptions: stored.receptions
+                    .where((reception) => reception.estaRetenido)
+                    .toList(growable: false),
+                outdated: stored.outdated,
+              );
             }
-            return receptions;
+            return stored;
           },
-          builder: (context, receptions) => RecepcionesPage(
-            recepciones: receptions,
+          builder: (context, stored) => RecepcionesPage(
+            recepciones: stored.receptions,
+            refreshOnOpen: stored.outdated,
             pickupNotified:
                 state.uri.queryParameters['retiroNotificado'] == 'true',
             retained: state.uri.queryParameters['retenido'] == 'true',
@@ -180,21 +183,23 @@ abstract final class AppRouter {
         path: AppRoutes.available,
         name: 'available',
         builder: (context, state) =>
-            _AsyncRoute<({Empresa empresa, List<Recepcion> packages})>(
+            _AsyncRoute<({Empresa empresa, _StoredReceptions stored})>(
           title: 'paquetes_disponibles'.tr(),
           load: () async {
             final service = GetIt.I<CourierService>();
-            final results = await Future.wait([
+            // A pickup request acts on the packages, so it needs current ones.
+            final acts = state.uri.queryParameters['pickupIntent'] != null;
+            final (empresa, stored) = await (
               service.getEmpresa(),
-              service.getRecepciones(false),
-            ]);
-            final packages = (results[1] as List<Recepcion>)
-                .where((reception) => reception.disponible)
-                .toList(growable: false);
-            return (empresa: results[0] as Empresa, packages: packages);
+              _storedReceptions(currentOnly: acts),
+            ).wait;
+            return (empresa: empresa, stored: stored);
           },
           builder: (context, data) => DisponiblesPage(
-            disponibles: data.packages,
+            disponibles: data.stored.receptions
+                .where((reception) => reception.disponible)
+                .toList(growable: false),
+            refreshOnOpen: data.stored.outdated,
             empresa: data.empresa,
             pickupIntentId: state.uri.queryParameters['pickupIntent'],
           ),
@@ -343,6 +348,22 @@ abstract final class AppRouter {
     );
   }
 
+  /// The receptions this device already has, so a list opens at once, or the
+  /// current ones when it has none or [currentOnly] asks for them.
+  static Future<_StoredReceptions> _storedReceptions({
+    bool currentOnly = false,
+  }) async {
+    final service = GetIt.I<CourierService>();
+    final known = currentOnly ? null : await service.getLastKnownRecepciones();
+    if (known != null) {
+      return (
+        receptions: known,
+        outdated: await service.recepcionesAreOutdated(),
+      );
+    }
+    return (receptions: await service.getRecepciones(false), outdated: false);
+  }
+
   /// A screen outside the tab shell. Every one is built here so none can
   /// forget the column iPhone Duo keeps for the clock.
   static GoRoute _screenRoute({
@@ -384,6 +405,9 @@ abstract final class AppRouter {
     return null;
   }
 }
+
+/// Receptions to show now and whether newer ones have to be asked for.
+typedef _StoredReceptions = ({List<Recepcion> receptions, bool outdated});
 
 class _PackageRoute extends StatelessWidget {
   const _PackageRoute({

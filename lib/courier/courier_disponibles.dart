@@ -22,11 +22,15 @@ class DisponiblesPage extends StatefulWidget {
     required this.disponibles,
     required this.empresa,
     this.pickupIntentId,
+    this.refreshOnOpen = false,
   });
 
   final List<Recepcion> disponibles;
   final Empresa empresa;
   final String? pickupIntentId;
+
+  /// The given packages may be old: show them and ask for the current ones.
+  final bool refreshOnOpen;
 
   @override
   State<DisponiblesPage> createState() => _DisponiblesPageState();
@@ -40,6 +44,10 @@ class _DisponiblesPageState extends State<DisponiblesPage> {
   void initState() {
     super.initState();
     _packages = [...widget.disponibles];
+    if (widget.refreshOnOpen) {
+      _busy = true;
+      _load(force: false);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _presentPickupIntent());
   }
 
@@ -90,73 +98,92 @@ class _DisponiblesPageState extends State<DisponiblesPage> {
           icon: Icon(Icons.refresh, color: tokens.onPrimary),
         ),
       ),
-      body: Column(
-        children: [
-          BrandManifestReveal(
-            duration: const Duration(milliseconds: 280),
-            child: SelectionSummaryBar(
-              count: _packages.length,
-              total: total,
-              currency: r'$',
-              capabilities: capabilities,
-              onPickup: widget.empresa.hasNotifyModule ? _notifyPickup : null,
-              onPay: _payOnline,
-              onDelivery: _requestDelivery,
+      body: BrandRefreshable(
+        refreshing: _busy,
+        child: Column(
+          children: [
+            BrandManifestReveal(
+              duration: const Duration(milliseconds: 280),
+              child: SelectionSummaryBar(
+                count: _packages.length,
+                total: total,
+                currency: r'$',
+                capabilities: capabilities,
+                onPickup: widget.empresa.hasNotifyModule ? _notifyPickup : null,
+                onPay: _payOnline,
+                onDelivery: _requestDelivery,
+              ),
             ),
-          ),
-          Expanded(
-            child: _busy
-                ? const BrandSkeleton()
-                : _packages.isEmpty
-                    ? const BrandEmptyState(
-                        messageKey: 'no_paquetes',
-                        glyph: BrandIcons.available,
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(
-                          BrandSpace.lg,
-                          BrandSpace.md,
-                          BrandSpace.lg,
-                          BrandTabBar.height,
-                        ),
-                        itemCount: _packages.length,
-                        separatorBuilder: (context, index) =>
-                            const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          final package = _packages[index];
-                          return BrandManifestReveal(
-                            key: ValueKey(
-                              'available-${package.recepcionID}',
-                            ),
-                            delay: brandManifestDelay(
-                              index,
-                              startMilliseconds: 40,
-                            ),
-                            duration: const Duration(milliseconds: 300),
-                            child: PackageCard(
-                              package: package,
-                              onTap: () => context.push(
-                                AppRoutes.package(package.recepcionID),
-                                extra: package,
-                              ),
-                            ),
-                          );
-                        },
+            Expanded(
+              child: _packages.isEmpty
+                  ? _busy
+                      ? const BrandSkeleton()
+                      : const BrandEmptyState(
+                          messageKey: 'no_paquetes',
+                          glyph: BrandIcons.available,
+                        )
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(
+                        BrandSpace.lg,
+                        BrandSpace.md,
+                        BrandSpace.lg,
+                        BrandTabBar.height,
                       ),
-          ),
-        ],
+                      itemCount: _packages.length,
+                      separatorBuilder: (context, index) =>
+                          const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final package = _packages[index];
+                        return BrandManifestReveal(
+                          key: ValueKey(
+                            'available-${package.recepcionID}',
+                          ),
+                          delay: brandManifestDelay(
+                            index,
+                            startMilliseconds: 40,
+                          ),
+                          duration: const Duration(milliseconds: 300),
+                          child: PackageCard(
+                            package: package,
+                            onTap: () => context.push(
+                              AppRoutes.package(package.recepcionID),
+                              extra: package,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Future<void> _refresh() async {
     setState(() => _busy = true);
-    final packages = await GetIt.I<CourierService>().getRecepciones(true);
+    await _load(force: true);
+  }
+
+  /// A failure keeps the packages on screen and says that they may be old.
+  Future<void> _load({required bool force}) async {
+    List<Recepcion>? packages;
+    try {
+      packages = await GetIt.I<CourierService>().getRecepciones(force);
+    } catch (error) {
+      debugPrint('Available packages refresh failed: $error');
+    }
     if (!mounted) return;
     setState(() {
-      _packages = packages.where((package) => package.disponible).toList();
+      _packages = packages?.where((package) => package.disponible).toList() ??
+          _packages;
       _busy = false;
     });
+    if (packages == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('error_favor_reintentar'.tr())),
+      );
+    }
   }
 
   Future<void> _payOnline() async {

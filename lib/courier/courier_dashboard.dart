@@ -25,6 +25,7 @@ import '../services/model/recepcion.dart';
 import '../theme/brand_config.dart';
 import '../theme/brand_tokens.dart';
 import 'bloc/dashboard_bloc.dart';
+import 'courier_frame.dart';
 import 'cuentas_usuario.dart';
 
 class CourierDashboard extends StatefulWidget {
@@ -34,11 +35,14 @@ class CourierDashboard extends StatefulWidget {
   State<CourierDashboard> createState() => _CourierDashboardState();
 }
 
-class _CourierDashboardState extends State<CourierDashboard> {
+class _CourierDashboardState extends State<CourierDashboard>
+    with WidgetsBindingObserver {
+  final _service = GetIt.I<CourierService>();
   late final DashboardBloc _bloc;
-  late Future<UserProfile> _profile;
   late final Event<LoginChanged> _loginChanges;
   late final Event<UnreadMessagesChanged> _unreadMessagesChanged;
+  UserProfile? _profile;
+  int _profileRequest = 0;
   int? _unreadCount;
 
   /// Last screen we had. A refresh runs through the loading state, and holding
@@ -48,21 +52,71 @@ class _CourierDashboardState extends State<CourierDashboard> {
   @override
   void initState() {
     super.initState();
-    final service = GetIt.I<CourierService>();
     _unreadMessagesChanged = GetIt.I<Event<UnreadMessagesChanged>>()
       ..subscribe(_onUnreadMessagesChanged);
     _loginChanges = GetIt.I<Event<LoginChanged>>()..subscribe(_onLoginChanged);
-    _profile = service.getUserProfile();
+    _service.receptionsChanged.addListener(_onReceptionsChanged);
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_loadProfile());
     _bloc = DashboardBloc(DashboardLoadingState())
       ..add(const LoadApiEvent(false));
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _service.receptionsChanged.removeListener(_onReceptionsChanged);
     _unreadMessagesChanged.unsubscribe(_onUnreadMessagesChanged);
     _loginChanges.unsubscribe(_onLoginChanged);
     _bloc.close();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshIfOutdated());
+    }
+  }
+
+  /// Coming back to the app shows current packages without a tap.
+  Future<void> _refreshIfOutdated() async {
+    if (await _service.recepcionesAreOutdated() && mounted) {
+      _onReceptionsChanged();
+    }
+  }
+
+  /// Another screen or a notification brought news. While a load is running,
+  /// that load is the one bringing them.
+  void _onReceptionsChanged() {
+    if (!_isRefreshing(_bloc.state)) {
+      _bloc.add(const LoadApiEvent(false));
+    }
+  }
+
+  static bool _isRefreshing(DashboardState state) =>
+      state is DashboardLoadingState ||
+      (state is DashboardLoadedState && state.refreshing);
+
+  /// Shows the stored profile at once and the current one when it arrives.
+  Future<void> _loadProfile() async {
+    final request = ++_profileRequest;
+    for (final read in [
+      _service.getLastKnownUserProfile,
+      _service.getUserProfile,
+    ]) {
+      try {
+        final profile = await read();
+        if (!mounted || request != _profileRequest) {
+          return;
+        }
+        if (profile != null) {
+          setState(() => _profile = profile);
+        }
+      } catch (error) {
+        debugPrint('Profile load failed: $error');
+      }
+    }
   }
 
   void _onUnreadMessagesChanged(UnreadMessagesChanged? change) {
@@ -79,8 +133,9 @@ class _CourierDashboardState extends State<CourierDashboard> {
     setState(() {
       _loaded = null;
       _unreadCount = null;
-      _profile = GetIt.I<CourierService>().getUserProfile();
+      _profile = null;
     });
+    unawaited(_loadProfile());
     _bloc.add(const LoadApiEvent(false));
   }
 
@@ -90,9 +145,10 @@ class _CourierDashboardState extends State<CourierDashboard> {
   /// success before anything had happened.
   Future<void> _refresh() async {
     _bloc.add(const LoadApiEvent(true));
+    unawaited(_loadProfile());
     try {
       await _bloc.stream
-          .firstWhere((state) => state is! DashboardLoadingState)
+          .firstWhere((state) => !_isRefreshing(state))
           .timeout(const Duration(seconds: 30));
     } on TimeoutException {
       // Let go of the indicator even if the reload never reports back.
@@ -106,6 +162,11 @@ class _CourierDashboardState extends State<CourierDashboard> {
       value: _bloc,
       child: BlocConsumer<DashboardBloc, DashboardState>(
         listener: (context, state) {
+          // Here and not in the builder, which skips a state when another one
+          // follows it within the same frame.
+          if (state is DashboardLoadedState) {
+            _loaded = state;
+          }
           if (state is DashboardFinishedState && state.withErrors) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text(state.errorMessage)),
@@ -113,9 +174,6 @@ class _CourierDashboardState extends State<CourierDashboard> {
           }
         },
         builder: (context, state) {
-          if (state is DashboardLoadedState) {
-            _loaded = state;
-          }
           // A refresh reloads through the same loading state as a cold start.
           // Replacing the screen with placeholders would throw away the header
           // and everything under it for a second; the card's own spinner says
@@ -123,10 +181,7 @@ class _CourierDashboardState extends State<CourierDashboard> {
           final loaded = state is DashboardLoadedState ? state : _loaded;
           if (loaded == null) {
             if (state is DashboardLoadingState) {
-              return Scaffold(
-                backgroundColor: tokens.bg,
-                body: const BrandSkeleton(rows: 8),
-              );
+              return CourierLoadingScreen(config: GetIt.I<BrandConfig>());
             }
             return Scaffold(
               backgroundColor: tokens.bg,
@@ -144,7 +199,7 @@ class _CourierDashboardState extends State<CourierDashboard> {
             unread: _unreadCount ??
                 loaded.mensajes.where((message) => !message.read).length,
             profile: _profile,
-            refreshing: state is DashboardLoadingState,
+            refreshing: _isRefreshing(state),
             onRefresh: _refresh,
             onPay: () => _bloc.add(OnlinePaymentRequestEvent(context)),
             onPickup: () => _bloc.add(NotificarRetiroEvent(context)),
@@ -175,7 +230,7 @@ class _DashboardContent extends StatefulWidget {
 
   final DashboardLoadedState state;
   final int unread;
-  final Future<UserProfile> profile;
+  final UserProfile? profile;
 
   /// A reload is in flight over the screen we are already showing.
   final bool refreshing;
@@ -270,10 +325,9 @@ class _DashboardContentState extends State<_DashboardContent> {
       backgroundColor: tokens.bg,
       // No pull gesture: the card carries a refresh button, and two ways to do
       // the same thing means one of them is always the one nobody finds.
-      body: FutureBuilder<UserProfile>(
-        future: widget.profile,
-        builder: (context, snapshot) {
-          final userProfile = snapshot.data;
+      body: Builder(
+        builder: (context) {
+          final userProfile = widget.profile;
           // The assistant is a paid module. It floats above the tab bar when
           // enabled; otherwise this header position remains the branch contact
           // channel it held before.

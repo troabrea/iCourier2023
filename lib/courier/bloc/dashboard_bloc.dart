@@ -50,7 +50,6 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
           return;
         }
         isNotifying = true;
-        final empresa = await _courierService.getEmpresa();
         final context = event.context;
         if (!context.mounted) return;
         var puntoRetiro = '';
@@ -73,54 +72,15 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         }
 
         emit(DashboardLoadingState());
-        var result =
+        final result =
             await _courierService.notificaRetiro(puntoRetiro: puntoRetiro);
-
-        //
-
-        final banners = await _courierService.getBanners();
-        final mensajes = await _courierService.getMensajes();
-        final recepciones = await _courierService.getRecepciones(true);
-        final puntos = empresa.hasPointsModule
-            ? await _courierService.getPuntos()
-            : Puntos.empty();
-        final moreInfoText =
-            await _courierService.empresaOptionValue("MoreInfoText");
-        final moreInfoUrl =
-            await _courierService.empresaOptionValue("MoreInfoUrl");
-        final reclamoUrl =
-            await _courierService.empresaOptionValue("ReclamoUrl");
-        final referirUrl =
-            await _courierService.empresaOptionValue("ReferirUrl");
-        //final userAccounts = await _courierService.getStoredAccounts();
-        final recepcionesCount = recepciones.length;
-
-        final retenidosCount =
-            recepciones.where((element) => element.estaRetenido).length;
-
-        var disponibles =
-            recepciones.where((element) => element.disponible == true).toList();
-        final disponiblesCount = disponibles.length;
-        final montoTotal = disponibles.map((e) => e.montoTotal()).toList().sum;
-        //
-
         emit(DashboardFinishedState(
             withErrors: result.isNotEmpty, errorMessage: result));
-        emit(DashboardLoadedState(
-            empresa: empresa,
-            banners: banners,
-            mensajes: mensajes,
-            recepciones: recepciones,
-            recepcionesCount: recepcionesCount,
-            disponiblesCount: disponiblesCount,
-            montoTotal: montoTotal,
-            retenidosCount: retenidosCount,
-            puntos: puntos,
-            moreInfoUrl: moreInfoUrl,
-            moreInfoText: moreInfoText,
-            reclamoUrl: reclamoUrl,
-            referirUrl: referirUrl));
-        isNotifying = true;
+        add(const LoadApiEvent(true));
+      } catch (error, stackTrace) {
+        _reportLoadFailure(error, stackTrace);
+        emit(DashboardFinishedState(
+            withErrors: true, errorMessage: "error_favor_reintentar".tr()));
       } finally {
         isNotifying = false;
       }
@@ -136,61 +96,76 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
       }
 
       emit(DashboardLoadingState());
-      var result = await _courierService.solicitaDomicilio(paquetes);
-      emit(DashboardFinishedState(
-          withErrors: result.isNotEmpty, errorMessage: result));
+      try {
+        final result = await _courierService.solicitaDomicilio(paquetes);
+        emit(DashboardFinishedState(
+            withErrors: result.isNotEmpty, errorMessage: result));
+      } catch (error, stackTrace) {
+        _reportLoadFailure(error, stackTrace);
+        emit(DashboardFinishedState(
+            withErrors: true, errorMessage: "error_favor_reintentar".tr()));
+      }
     });
 
     on<LoadApiEvent>((event, emit) async {
       final generation = ++_loadGeneration;
+      emit(DashboardLoadingState());
+      final force = event.forceRefresh;
+      Future<void> show(HomeSnapshot data, {bool refreshing = false}) async {
+        final state = await _loadedState(data, refreshing: refreshing);
+        // A newer load, perhaps of another account, owns the screen now.
+        if (generation == _loadGeneration) {
+          emit(state);
+        }
+      }
+
+      final stored = await _courierService.getHomeSnapshot();
+      if (stored != null && !force) {
+        await show(stored, refreshing: true);
+      }
+      if (generation != _loadGeneration) {
+        return;
+      }
       try {
-        emit(DashboardLoadingState());
-        final empresa =
-            await _courierService.getEmpresa(ignoreCache: event.forceRefresh);
-        final banners =
-            await _courierService.getBanners(ignoreCache: event.forceRefresh);
-        final mensajes =
-            await _courierService.getMensajes(ignoreCache: event.forceRefresh);
-        final recepciones =
-            await _courierService.getRecepciones(event.forceRefresh);
-        final puntos = empresa.hasPointsModule
-            ? await _courierService.getPuntos()
-            : Puntos.empty();
-        final moreInfoText =
-            await _courierService.empresaOptionValue("MoreInfoText");
-        final moreInfoUrl =
-            await _courierService.empresaOptionValue("MoreInfoUrl");
-        final reclamoUrl =
-            await _courierService.empresaOptionValue("ReclamoUrl");
-        final referirUrl =
-            await _courierService.empresaOptionValue("ReferirUrl");
-        final recepcionesCount = recepciones.length;
-
-        final retenidosCount =
-            recepciones.where((element) => element.estaRetenido).length;
-
-        var disponibles =
-            recepciones.where((element) => element.disponible == true).toList();
-        final disponiblesCount = disponibles.length;
-        final montoTotal = disponibles.map((e) => e.montoTotal()).toList().sum;
-
-        if (generation != _loadGeneration) {
+        // Nothing here depends on anything else, so the screen waits for the
+        // slowest answer instead of for the sum of them.
+        final extras = (
+          _optional(
+            _courierService.getBanners(ignoreCache: force),
+            stored?.banners ?? <BannerImage>[],
+          ),
+          _optional(
+            _courierService.getMensajes(ignoreCache: force),
+            stored?.mensajes ?? <Mensaje>[],
+          ),
+        ).wait;
+        final essentials = await Future.wait<Object>([
+          _courierService.getEmpresa(ignoreCache: force),
+          _courierService.getRecepciones(force),
+        ]);
+        final (banners, mensajes) = await extras;
+        final empresa = essentials[0] as Empresa;
+        final current = (
+          empresa: empresa,
+          banners: banners,
+          mensajes: mensajes,
+          recepciones: essentials[1] as List<Recepcion>,
+          puntos: stored?.puntos ?? Puntos.empty(),
+        );
+        // Points come from a slow query of their own and hold nothing back.
+        await show(current, refreshing: empresa.hasPointsModule);
+        if (!empresa.hasPointsModule || generation != _loadGeneration) {
           return;
         }
-        emit(DashboardLoadedState(
-            empresa: empresa,
-            banners: banners,
-            recepciones: recepciones,
-            recepcionesCount: recepcionesCount,
-            disponiblesCount: disponiblesCount,
-            montoTotal: montoTotal,
-            retenidosCount: retenidosCount,
-            puntos: puntos,
-            mensajes: mensajes,
-            moreInfoText: moreInfoText,
-            moreInfoUrl: moreInfoUrl,
-            reclamoUrl: reclamoUrl,
-            referirUrl: referirUrl));
+        final puntos =
+            await _optional(_courierService.getPuntos(), current.puntos);
+        await show((
+          empresa: current.empresa,
+          banners: current.banners,
+          mensajes: current.mensajes,
+          recepciones: current.recepciones,
+          puntos: puntos,
+        ));
       } catch (error, stackTrace) {
         _reportLoadFailure(error, stackTrace);
         if (generation != _loadGeneration) {
@@ -200,6 +175,41 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
             withErrors: true, errorMessage: "error_favor_reintentar".tr()));
       }
     });
+  }
+
+  /// Waits for something the packages can be shown without.
+  Future<T> _optional<T>(Future<T> request, T fallback) async {
+    try {
+      return await request.timeout(const Duration(seconds: 10));
+    } catch (error) {
+      debugPrint('Optional dashboard content failed: $error');
+      return fallback;
+    }
+  }
+
+  Future<DashboardLoadedState> _loadedState(
+    HomeSnapshot data, {
+    bool refreshing = false,
+  }) async {
+    final disponibles =
+        data.recepciones.where((element) => element.disponible).toList();
+    return DashboardLoadedState(
+      refreshing: refreshing,
+      empresa: data.empresa,
+      banners: data.banners,
+      recepciones: data.recepciones,
+      recepcionesCount: data.recepciones.length,
+      disponiblesCount: disponibles.length,
+      montoTotal: disponibles.map((e) => e.montoTotal()).sum,
+      retenidosCount:
+          data.recepciones.where((element) => element.estaRetenido).length,
+      puntos: data.puntos,
+      mensajes: data.mensajes,
+      moreInfoText: await _courierService.empresaOptionValue("MoreInfoText"),
+      moreInfoUrl: await _courierService.empresaOptionValue("MoreInfoUrl"),
+      reclamoUrl: await _courierService.empresaOptionValue("ReclamoUrl"),
+      referirUrl: await _courierService.empresaOptionValue("ReferirUrl"),
+    );
   }
 
   /// The screen only says "try again", so the cause has to be sent somewhere

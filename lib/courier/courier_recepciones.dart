@@ -21,6 +21,7 @@ class RecepcionesPage extends StatefulWidget {
     this.initialStage,
     this.retained = false,
     this.pickupNotified = false,
+    this.refreshOnOpen = false,
   });
 
   final List<Recepcion> recepciones;
@@ -33,6 +34,9 @@ class RecepcionesPage extends StatefulWidget {
   /// Held packages: opening one goes straight to its post-alert, the way the
   /// operation expects the invoice to arrive, instead of to its history.
   final bool retained;
+
+  /// The given receptions may be old: show them and ask for the current ones.
+  final bool refreshOnOpen;
 
   @override
   State<RecepcionesPage> createState() => _RecepcionesPageState();
@@ -48,6 +52,10 @@ class _RecepcionesPageState extends State<RecepcionesPage> {
     super.initState();
     _receptions = [...widget.recepciones];
     _stage = widget.initialStage;
+    if (widget.refreshOnOpen) {
+      _refreshing = true;
+      _load(force: false);
+    }
   }
 
   @override
@@ -73,44 +81,62 @@ class _RecepcionesPageState extends State<RecepcionesPage> {
           icon: Icon(Icons.refresh, color: tokens.onPrimary),
         ),
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_stage != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                BrandSpace.lg,
-                BrandSpace.sm,
-                BrandSpace.lg,
-                0,
+      body: BrandRefreshable(
+        refreshing: _refreshing,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_stage != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  BrandSpace.lg,
+                  BrandSpace.sm,
+                  BrandSpace.lg,
+                  0,
+                ),
+                child: BrandFilterChip(
+                  label: _label(_stage!).tr(),
+                  onClear: () => setState(() => _stage = null),
+                ),
               ),
-              child: BrandFilterChip(
-                label: _label(_stage!).tr(),
-                onClear: () => setState(() => _stage = null),
-              ),
+            Expanded(
+              child: visible.isEmpty
+                  ? _refreshing
+                      ? const BrandSkeleton()
+                      : const BrandEmptyState(messageKey: 'no_paquetes')
+                  : _stage == null && !widget.pickupNotified
+                      ? _groupedList(visible)
+                      : _flatList(visible),
             ),
-          Expanded(
-            child: _refreshing
-                ? const BrandSkeleton()
-                : visible.isEmpty
-                    ? const BrandEmptyState(messageKey: 'no_paquetes')
-                    : _stage == null && !widget.pickupNotified
-                        ? _groupedList(visible)
-                        : _flatList(visible),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Future<void> _refresh() async {
     setState(() => _refreshing = true);
-    final receptions = await GetIt.I<CourierService>().getRecepciones(true);
+    await _load(force: true);
+  }
+
+  /// A failure keeps the receptions on screen and says that they may be old.
+  Future<void> _load({required bool force}) async {
+    List<Recepcion>? receptions;
+    try {
+      receptions = await GetIt.I<CourierService>().getRecepciones(force);
+    } catch (error) {
+      debugPrint('Receptions refresh failed: $error');
+    }
     if (!mounted) return;
     setState(() {
-      _receptions = receptions;
+      _receptions = receptions ?? _receptions;
       _refreshing = false;
     });
+    if (receptions == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('error_favor_reintentar'.tr())),
+      );
+    }
   }
 
   String _label(PackageStage stage) => stage.labelKey;

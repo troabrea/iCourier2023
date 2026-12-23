@@ -438,6 +438,7 @@ class _AppRuntimeHostState extends State<AppRuntimeHost>
       return;
     }
     unawaited(_refreshMessageHistory());
+    unawaited(_noteReceptionNews(message));
     final rawLink = message.data['link']?.toString();
     final destination = rawLink == null ? null : _linkParser.parse(rawLink);
     if (destination != null) {
@@ -476,6 +477,18 @@ class _AppRuntimeHostState extends State<AppRuntimeHost>
   void _onForegroundMessage(RemoteMessage message) {
     showFlutterNotification(message);
     unawaited(_refreshMessageHistory());
+    unawaited(_noteReceptionNews(message));
+  }
+
+  /// A notification for this customer usually means that a package moved.
+  ///
+  /// Announcements reach every customer at once, and reloading for those would
+  /// send them all to the ERP in the same second.
+  Future<void> _noteReceptionNews(RemoteMessage message) async {
+    final service = GetIt.I<CourierService>();
+    if (await service.isPersonalTopic(message.from)) {
+      await service.markRecepcionesOutdated();
+    }
   }
 
   Future<void> _refreshMessageHistory() async {

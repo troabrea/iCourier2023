@@ -40,6 +40,42 @@ class BrandSkeleton extends StatelessWidget {
   }
 }
 
+/// Lays a thin progress line over [child] while a newer version of it loads.
+///
+/// It takes no room, so the content stays readable and never jumps.
+class BrandRefreshable extends StatelessWidget {
+  const BrandRefreshable({
+    super.key,
+    required this.refreshing,
+    required this.child,
+  });
+
+  final bool refreshing;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.brand;
+    return Stack(
+      children: [
+        child,
+        if (refreshing)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: LinearProgressIndicator(
+              minHeight: 3,
+              color: tokens.primary,
+              backgroundColor: tokens.surfaceAlt,
+              semanticsLabel: 'trabajando'.tr(),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// Empty result for any list, optionally offering the action that fills it.
 class BrandEmptyState extends StatelessWidget {
   const BrandEmptyState({

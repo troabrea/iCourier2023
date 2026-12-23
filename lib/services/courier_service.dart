@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:event/event.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get_it/get_it.dart';
 import 'package:http/http.dart';
 import 'package:event/event.dart' as event;
@@ -125,6 +125,15 @@ String productoToJson(List<Producto> data) =>
 List<PreAlertaDto> prealertasFromJson(String str) => List<PreAlertaDto>.from(
     json.decode(str).map((x) => PreAlertaDto.fromJson(x)));
 
+/// What the home screen last showed, read from this device without a request.
+typedef HomeSnapshot = ({
+  Empresa empresa,
+  List<BannerImage> banners,
+  List<Mensaje> mensajes,
+  List<Recepcion> recepciones,
+  Puntos puntos,
+});
+
 enum ShortCutToRun {
   notificarRetiro,
   solicitarDomicilio,
@@ -141,6 +150,17 @@ class CourierService {
       '?code=O8L9ICL7ETpVKjLCYDS34-g6Sz6-2OMvH6D9_RJC6xIXAzFuEDs6Mw==';
 
   static const loginAttempts = 3;
+
+  /// Age after which the package list is asked for again.
+  static const receptionsFreshness = Duration(minutes: 2);
+  static const _contentFreshness = Duration(minutes: 20);
+
+  /// Every check is a login against the ERP, so reads made together share one.
+  static const _sessionCheckFreshness = Duration(minutes: 5);
+  static const _contentTimeout = Duration(seconds: 20);
+
+  /// The ERP answers slowly for customers with many packages.
+  static const _receptionsTimeout = Duration(seconds: 120);
 
   @visibleForTesting
   static Duration loginRetryDelay = const Duration(milliseconds: 600);
@@ -170,12 +190,27 @@ class CourierService {
   /// record read from cache on every screen is not re-parsed each time.
   String _assistantRecord = '';
 
+  /// Changes when a newer package list was stored or the stored one is known to
+  /// be behind, so the home screen can read it again.
+  final ValueNotifier<int> receptionsChanged = ValueNotifier<int>(0);
+
+  final _inFlight = <String, Future<String>>{};
+  final _storeRevisions = <String, int>{};
+  Future<void>? _sessionCheck;
+  String _checkedSession = '';
+  DateTime? _sessionCheckedAt;
+  bool _askedForNotifications = false;
+  String? _optionsRecord;
+
   CourierService() {
     appInfo = GetIt.I<AppInfo>();
     companyId = appInfo.companyId;
   }
 
   Future<void> _destroyCache(String key) async {
+    // A request still running must not bring back what is being removed.
+    _supersede(key);
+    _inFlight.remove(key);
     final preferences = await SharedPreferences.getInstance();
     final encodedMetadata = preferences.getString(key);
     Map<String, dynamic>? metadata;
@@ -198,6 +233,131 @@ class CourierService {
       }
     }
     await preferences.remove('${key}ExpiredAt');
+    await preferences.remove(_fetchedAtKey(key));
+  }
+
+  static String _fetchedAtKey(String key) => '${key}FetchedAt';
+
+  int _supersede(String key) =>
+      _storeRevisions[key] = (_storeRevisions[key] ?? 0) + 1;
+
+  /// The last good body stored under [key], whatever its age.
+  Future<String?> _lastKnown(String key) async {
+    final preferences = await SharedPreferences.getInstance();
+    return _storedBody(preferences, key);
+  }
+
+  static String? _storedBody(SharedPreferences preferences, String key) {
+    final contentKey = _storedKeys(preferences, key)['content'];
+    return contentKey is String ? preferences.getString(contentKey) : null;
+  }
+
+  static Map<String, dynamic> _storedKeys(
+    SharedPreferences preferences,
+    String key,
+  ) {
+    try {
+      final decoded = jsonDecode(preferences.getString(key) ?? '{}');
+      return decoded is Map<String, dynamic> ? decoded : const {};
+    } on FormatException {
+      return const {};
+    }
+  }
+
+  Future<bool> _isFresh(String key, Duration maxAge) async {
+    final preferences = await SharedPreferences.getInstance();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final fetchedAt = preferences.getInt(_fetchedAtKey(key));
+    if (fetchedAt != null) {
+      final age = now - fetchedAt;
+      return age >= 0 && age < maxAge.inMilliseconds;
+    }
+    // Written by an earlier version, which stored an expiry in seconds.
+    final expiresAt = preferences.getInt('${key}ExpiredAt');
+    return expiresAt == null || now < expiresAt * 1000;
+  }
+
+  /// Keeps the stored body but makes the next read ask the server.
+  Future<void> _markOutdated(String key) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setInt(_fetchedAtKey(key), 0);
+  }
+
+  /// Replaces what is stored under [key] in one step, so a reader finds either
+  /// the previous body or this one. `flutter_cache` can still read the entry.
+  Future<void> _store(String key, String body) async {
+    final preferences = await SharedPreferences.getInstance();
+    final contentKey = 'content:$key';
+    final typeKey = 'type:$key';
+    final previous = _storedKeys(preferences, key).values.whereType<String>();
+    await Future.wait([
+      for (final stale in previous)
+        if (stale != contentKey && stale != typeKey) preferences.remove(stale),
+      preferences.setString(contentKey, body),
+      preferences.setString(typeKey, 'String'),
+      preferences.setString(
+        key,
+        jsonEncode({'content': contentKey, 'type': typeKey}),
+      ),
+      preferences.setInt(
+        _fetchedAtKey(key),
+        DateTime.now().millisecondsSinceEpoch,
+      ),
+      preferences.remove('${key}ExpiredAt'),
+    ]);
+  }
+
+  /// The stored body while it is younger than [maxAge], otherwise a new one.
+  ///
+  /// Callers that ask at the same time share one request, except with [force],
+  /// which must see what changed after that request began. The stored body is
+  /// replaced only when a new one arrives, so a failure never loses it.
+  Future<String> _cached(
+    String key,
+    Future<String> Function() fetch, {
+    Duration? maxAge,
+    bool force = false,
+    bool staleOnError = false,
+    VoidCallback? onStored,
+  }) async {
+    if (!force && maxAge != null && await _isFresh(key, maxAge)) {
+      final stored = await _lastKnown(key);
+      if (stored != null) {
+        return stored;
+      }
+    }
+    final running = force ? null : _inFlight[key];
+    final request = running ?? _fetchAndStore(key, fetch, onStored);
+    _inFlight[key] = request;
+    try {
+      return await request;
+    } on Exception {
+      final stored = staleOnError ? await _lastKnown(key) : null;
+      if (stored == null) {
+        rethrow;
+      }
+      return stored;
+    } finally {
+      if (identical(_inFlight[key], request)) {
+        unawaited(_inFlight.remove(key));
+      }
+    }
+  }
+
+  Future<String> _fetchAndStore(
+    String key,
+    Future<String> Function() fetch,
+    VoidCallback? onStored,
+  ) async {
+    final revision = _supersede(key);
+    final body = await fetch();
+    // A gateway page sent with status 200 must not replace good content.
+    jsonDecode(body);
+    if (_storeRevisions[key] == revision) {
+      await _store(key, body);
+      onStored?.call();
+    }
+    return body;
   }
 
   /// The body of a successful response. Anything else throws, so a failed
@@ -265,33 +425,37 @@ class CourierService {
         return <BannerImage>[].toList();
       }
     }
-    if (ignoreCache) {
-      await _destroyCache('banners');
-    }
-    var jsonData = await cache.remember('banners', () async {
+    final jsonData = await _cached('banners', () async {
       final response = await get(Uri.parse(
-          "https://icourierfunctions2023.azurewebsites.net/api/banners/$companyId?code=fpFuqeZ91UzYpzeIGnUrsnwmm1nR4bWFW-k0pdYHTgKOAzFu_7ZUkg=="));
+              "https://icourierfunctions2023.azurewebsites.net/api/banners/$companyId?code=fpFuqeZ91UzYpzeIGnUrsnwmm1nR4bWFW-k0pdYHTgKOAzFu_7ZUkg=="))
+          .timeout(_contentTimeout);
       //"https://icourierfunctions.azurewebsites.net/api/banners/$companyId?code=OMjjM8DkJSlKfsKAoLEiC8W0nh1rDIvYVfLcuWQGXB1XVyqXD04/dw=="));
       return _successBody(response);
-    }, 60 * 20);
+    }, maxAge: _contentFreshness, force: ignoreCache, staleOnError: true);
     return bannerFromJson(jsonData);
   }
 
   Future<List<Mensaje>> getMensajes({bool ignoreCache = false}) async {
-    if (ignoreCache) {
-      await _destroyCache('mensajes');
-    }
     AppCenter.trackEventAsync("${appInfo.metricsPrefixKey}_GET_MENSAJES");
-    var jsonData = await cache.remember('mensajes', () async {
+    final jsonData = await _cached('mensajes', () async {
       const sucursal = '_';
       final url =
           "https://icourierfunctions2023.azurewebsites.net/api/mensajes/$companyId/$sucursal?code=sgsbr3vJyIYTiYoOA3GlDz3ESL8eq6O3PGEbmaLddpg9AzFuivejSw==";
 
-      final response = await get(Uri.parse(url));
+      final response = await get(Uri.parse(url)).timeout(_contentTimeout);
 
       return _successBody(response);
-    }, 60 * 20);
+    }, maxAge: _contentFreshness, force: ignoreCache, staleOnError: true);
 
+    final mensajes = await _activeMensajes(jsonData);
+    final unReadMessages =
+        mensajes.where((e) => !e.read).map((e) => e.registroId).toList();
+    GetIt.I<event.Event<UnreadMessagesChanged>>()
+        .broadcast(UnreadMessagesChanged(unReadMessages.length));
+    return mensajes;
+  }
+
+  Future<List<Mensaje>> _activeMensajes(String jsonData) async {
     final cutoff = DateTime.now().subtract(const Duration(days: 30));
     final mensajes = mensajeFromJson(jsonData)
         .where((message) => !message.deleted && message.fecha.isAfter(cutoff))
@@ -306,10 +470,6 @@ class CourierService {
         mensaje.read = true;
       }
     }
-    final unReadMessages =
-        mensajes.where((e) => !e.read).map((e) => e.registroId).toList();
-    GetIt.I<event.Event<UnreadMessagesChanged>>()
-        .broadcast(UnreadMessagesChanged(unReadMessages.length));
     return mensajes;
   }
 
@@ -338,19 +498,16 @@ class CourierService {
 
   Future<List<Sucursal>> getSucursales(bool ignoreCache,
       {bool trackEvent = true}) async {
-    if (ignoreCache) {
-      await _destroyCache('sucursales');
-    }
     if (trackEvent) {
       AppCenter.trackEventAsync("${appInfo.metricsPrefixKey}_GET_SUCURSALES");
     }
-    var jsonData = await cache.remember('sucursales', () async {
+    final jsonData = await _cached('sucursales', () async {
       final url =
           "https://icourierfunctions2023.azurewebsites.net/api/sucursales/$companyId?code=fM2zwJ-r5lxSzqmDKNIPuhr_F9Bp20rVSKpnm0_uwIoJAzFue_-i3A==";
-      final response = await get(Uri.parse(url));
+      final response = await get(Uri.parse(url)).timeout(_contentTimeout);
       //"https://icourierfunctions.azurewebsites.net/api/sucursales/$companyId?code=l9nBF9apVrNVHLBb4seWuVN1Do7HPlSIIaZhjMCq7IW3wNknz3gdJQ=="));
-      return response.body;
-    }, 60 * 20);
+      return _successBody(response);
+    }, maxAge: _contentFreshness, force: ignoreCache, staleOnError: true);
     return sucursalFromJson(jsonData);
   }
 
@@ -375,46 +532,44 @@ class CourierService {
       bool forceFirstTime = false,
       bool retryEmtpy = false}) async {
     try {
-      if (ignoreCache) {
-        await _destroyCache('empresa');
-      }
-
       if (forceFirstTime) {
         firstTime = true;
       }
 
-      if (firstTime) {
+      // Joining a refresh that is already running keeps a screen opened during
+      // startup from reading the previous company record.
+      if (ignoreCache || firstTime || _inFlight.containsKey('empresa')) {
         firstTime = false;
-        await _refreshEmpresa();
-      }
-
-      var jsonData = await cache.remember('empresa', () async {
-        final response = await get(Uri.parse(
-            "https://icourierfunctions2023.azurewebsites.net/api/empresa/$companyId?code=tmBga3gqhedXc6s-nogXXN-pT9c_0MI5ENsa96Hceu5fAzFuwupkVg=="));
-        //  "https://icourierfunctions2023.azurewebsites.net/api/empresa/$companyId?code=tmBga3gqhedXc6s-nogXXN-pT9c_0MI5ENsa96Hceu5fAzFuwupkVgpo"));
-        //"https://icourierfunctions.azurewebsites.net/api/empresa/$companyId?code=LZ6v34a6bVN5NQKM/I/IWUd9WujwKzrlWKJogP9EKKhQvapa7F5R0A=="));
-
-        optionsMap = null;
-        return _successBody(response);
-      });
-
-      var result = empresaFromJson(jsonData);
-      _rememberAssistant(result);
-
-      if (optionsMap == null) {
         try {
-          optionsMap = json.decode(result.options);
-        } catch (e) {
-          optionsMap = <String, dynamic>{};
+          await _refreshEmpresa();
+        } on Exception {
+          // The last good record below still serves.
         }
       }
-      return result;
+
+      return _readEmpresa(
+        await _lastKnown('empresa') ?? await _refreshEmpresa(),
+      );
     } catch (ex) {
       if (retryEmtpy) {
         return Empresa.empty();
       }
       rethrow;
     }
+  }
+
+  Empresa _readEmpresa(String jsonData) {
+    final result = empresaFromJson(jsonData);
+    _rememberAssistant(result);
+    if (optionsMap == null || result.options != _optionsRecord) {
+      _optionsRecord = result.options;
+      try {
+        optionsMap = json.decode(result.options);
+      } catch (e) {
+        optionsMap = <String, dynamic>{};
+      }
+    }
+    return result;
   }
 
   /// Keeps the assistant module reachable without awaiting [getEmpresa].
@@ -482,17 +637,12 @@ class CourierService {
     }
   }
 
-  Future<void> _refreshEmpresa() async {
-    try {
-      final response = await get(Uri.parse(
-          "https://icourierfunctions2023.azurewebsites.net/api/empresa/$companyId?code=tmBga3gqhedXc6s-nogXXN-pT9c_0MI5ENsa96Hceu5fAzFuwupkVg=="));
-      final json = _successBody(response);
-      optionsMap = null;
-      await cache.write('empresa', json);
-    } on Exception {
-      return;
-    }
-  }
+  Future<String> _refreshEmpresa() => _cached('empresa', () async {
+        final response = await get(Uri.parse(
+                "https://icourierfunctions2023.azurewebsites.net/api/empresa/$companyId?code=tmBga3gqhedXc6s-nogXXN-pT9c_0MI5ENsa96Hceu5fAzFuwupkVg=="))
+            .timeout(_contentTimeout);
+        return _successBody(response);
+      });
 
   Future<bool> empresaHasOption(String optionKey) async {
     if (optionsMap == null || optionsMap!.isEmpty) return false;
@@ -508,22 +658,64 @@ class CourierService {
     return optionsMap![optionKey].toString();
   }
 
-  Future<void> _validateSession() async {
+  /// Confirms that the stored password still opens the account.
+  ///
+  /// [allowRecent] accepts a check made moments ago. Reads use it; anything the
+  /// customer sends or pays asks again.
+  Future<void> _validateSession({bool allowRecent = false}) async {
     final sessionId = (await cache.load('sessionId', '')).toString();
     final userId = (await cache.load('userAccount', '')).toString();
     final password = (await cache.load('userPassword', '')).toString();
     final sucursal = (await cache.load('userSucursal', '')).toString();
-    var loginResult =
+    final identity = jsonEncode([sessionId, userId, password]);
+    if (identity == _checkedSession) {
+      final running = _sessionCheck;
+      if (running != null) {
+        return running;
+      }
+      final checkedAt = _sessionCheckedAt;
+      if (allowRecent &&
+          checkedAt != null &&
+          DateTime.now().difference(checkedAt) < _sessionCheckFreshness) {
+        return;
+      }
+    }
+    final check = _checkSession(sessionId, userId, password, sucursal);
+    _checkedSession = identity;
+    _sessionCheckedAt = null;
+    _sessionCheck = check;
+    try {
+      await check;
+      if (identical(_sessionCheck, check)) {
+        _sessionCheckedAt = DateTime.now();
+      }
+    } finally {
+      if (identical(_sessionCheck, check)) {
+        _sessionCheck = null;
+      }
+    }
+  }
+
+  Future<void> _checkSession(
+    String sessionId,
+    String userId,
+    String password,
+    String sucursal,
+  ) async {
+    final loginResult =
         await getLoginResult(userId, password, checkForNew: false);
+    // The customer signed out or changed account meanwhile. This answer is
+    // about the previous session and must not touch the current one.
+    if ((await cache.load('sessionId', '')).toString() != sessionId) {
+      throw Exception('Session changed');
+    }
     if (loginResult.sessionId.isEmpty || loginResult.sucursal != sucursal) {
       await saveLoggedOutState();
       GetIt.I<Event<SessionExpired>>().broadcast(SessionExpired());
       throw Exception('Session expired');
-    } else {
-      await cache.write('sessionId', sessionId);
-      FirebaseMessaging.instance.subscribeToTopic(
-          "${appInfo.pushChannelTopic}_${userId.replaceAll("@", "").replaceAll(".", "").replaceAll(" ", "")}");
     }
+    FirebaseMessaging.instance.subscribeToTopic(
+        "${appInfo.pushChannelTopic}_${userId.replaceAll("@", "").replaceAll(".", "").replaceAll(" ", "")}");
   }
 
   Future<Puntos> getPuntos() async {
@@ -532,7 +724,7 @@ class CourierService {
       return Puntos.empty();
     }
 
-    await _validateSession();
+    await _validateSession(allowRecent: true);
 
     final uri = Uri.parse(
         "https://icourierfunctions2023.azurewebsites.net/api/puntos?code=T9_O5HIY8HBvTq2KvhlL59bMtWVHpy-EJRWHl24nS1x2AzFuEtqixA==");
@@ -542,6 +734,10 @@ class CourierService {
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
       var puntos = Puntos.fromJson(json.decode(response.body));
+      final account = (await cache.load('userAccount', '')).toString();
+      if ((await cache.load('sessionId', '')).toString() == sessionId) {
+        await _store(_puntosCacheKey(account), response.body);
+      }
       if (await empresaHasOption("PointsRedemUrl")) {
         puntos.urlCanjeo = await empresaOptionValue("PointsRedemUrl");
       }
@@ -554,7 +750,7 @@ class CourierService {
   Future<List<EstadoResponse>> getEstadoCuenta() async {
     var sessionId = (await cache.load('sessionId', '')).toString();
 
-    await _validateSession();
+    await _validateSession(allowRecent: true);
 
     final uri = Uri.parse(
         "https://icourierfunctions2023.azurewebsites.net/api/estado?code=6_li5EkVBjDrA_5ItLqi1YX9KlAt9jYwHCZzCwlgFC6uAzFupT4cfg==");
@@ -578,7 +774,7 @@ class CourierService {
     var sucursalDestino = "";
 
     if (sessionId.isNotEmpty) {
-      await _validateSession();
+      await _validateSession(allowRecent: true);
       final profile = await getUserProfile();
       sucursalDestino = profile.sucursal;
     }
@@ -644,9 +840,15 @@ class CourierService {
     final account = (await cache.load('userAccount', '')).toString();
     await Future.wait([
       _destroyCache(_legacyReceptionsCacheKey),
-      if (account.isNotEmpty) _destroyCache(_receptionsCacheKey(account)),
+      if (account.isNotEmpty) ...[
+        _destroyCache(_receptionsCacheKey(account)),
+        _destroyCache(_puntosCacheKey(account)),
+      ],
     ]);
   }
+
+  String _puntosCacheKey(String account) =>
+      'puntos:${Uri.encodeComponent(account)}';
 
   String _receptionsCacheKey(String account) =>
       '$_legacyReceptionsCacheKey:${Uri.encodeComponent(account)}';
@@ -662,7 +864,7 @@ class CourierService {
       return <PreAlertaDto>[].toList();
     }
 
-    await _validateSession();
+    await _validateSession(allowRecent: true);
 
     final uri = Uri.parse(
         "https://icourierfunctions2023.azurewebsites.net/api/prealertas?code=d-XHphgtD-RFeh78aElmtpqMOCQPYGsPt57hrwwTjRfjAzFuDUWRrQ==");
@@ -697,40 +899,18 @@ class CourierService {
     if (account.isEmpty || sessionId.isEmpty) {
       return <Recepcion>[];
     }
-    final receptionsCacheKey = _receptionsCacheKey(account);
-    if (forceRefresh) {
-      final connectivity = Connectivity();
-      final result = await connectivity.checkConnectivity();
-      if (result != ConnectivityResult.none) {
-        await Future.wait([
-          _destroyCache(receptionsCacheKey),
-          _destroyCache(_legacyReceptionsCacheKey),
-        ]);
-        await _destroyCache('empresa');
-        await _destroyCache('sucursales');
-        await getEmpresa();
-        GetIt.I<event.Event<EmpresaRefreshFinished>>().broadcast();
-      }
-    }
-    var jsonData = await cache.remember(receptionsCacheKey, () async {
-      AppCenter.trackEventAsync("${appInfo.metricsPrefixKey}_GET_RECEPCIONES");
-      await _validateSession();
+    final force = forceRefresh && await _isOnline();
+    final companyRefresh = force ? _refreshCompanyData() : null;
+    final jsonData = await _cached(
+      _receptionsCacheKey(account),
+      () => _fetchRecepciones(sessionId, allowRecentSession: !force),
+      maxAge: receptionsFreshness,
+      force: force,
+      onStored: () => receptionsChanged.value++,
+    );
+    await companyRefresh;
 
-      if (!await Permission.notification.isGranted) {
-        await Permission.notification.request();
-      }
-      final uri = Uri.parse(receptionsEndpoint);
-      //"https://icourierfunctions.azurewebsites.net/api/recepciones?code=bXIWbqplZhB58kuSsfo92xW7bG8SBoTzWdBzs3TjQeiQwvwo/q1laA==");
-      final req = RecepcionRequest(empresaId: companyId, sessionId: sessionId);
-      final json = jsonEncode(req);
-      final response = await post(uri, body: json);
-      return _successBody(response);
-    }, 60 * 5);
-
-    final result = _decodePackageReceptions(jsonData);
-    result.sort((a, b) {
-      return b.fechaRecibido().compareTo(a.fechaRecibido());
-    });
+    final result = _sortedReceptions(jsonData);
     if (forceRefresh) {
       GetIt.I<event.Event<CourierRefreshRequested>>()
           .broadcast(CourierRefreshRequested());
@@ -756,6 +936,128 @@ class CourierService {
     return result;
   }
 
+  List<Recepcion> _sortedReceptions(String body) =>
+      _decodePackageReceptions(body)
+        ..sort((a, b) => b.fechaRecibido().compareTo(a.fechaRecibido()));
+
+  Future<bool> _isOnline() async {
+    try {
+      return await Connectivity().checkConnectivity() !=
+          ConnectivityResult.none;
+    } on PlatformException {
+      return true;
+    }
+  }
+
+  Future<void> _refreshCompanyData() async {
+    await _markOutdated('sucursales');
+    await getEmpresa(ignoreCache: true, retryEmtpy: true);
+    GetIt.I<event.Event<EmpresaRefreshFinished>>().broadcast();
+  }
+
+  Future<String> _fetchRecepciones(
+    String sessionId, {
+    required bool allowRecentSession,
+  }) async {
+    AppCenter.trackEventAsync("${appInfo.metricsPrefixKey}_GET_RECEPCIONES");
+    await _validateSession(allowRecent: allowRecentSession);
+    // The packages never wait for the customer to answer the system prompt.
+    unawaited(_askForNotifications());
+    final req = RecepcionRequest(empresaId: companyId, sessionId: sessionId);
+    final response = await post(
+      Uri.parse(receptionsEndpoint),
+      body: jsonEncode(req),
+    ).timeout(_receptionsTimeout);
+    return _successBody(response);
+  }
+
+  Future<void> _askForNotifications() async {
+    if (_askedForNotifications) {
+      return;
+    }
+    _askedForNotifications = true;
+    try {
+      if (!await Permission.notification.isGranted) {
+        await Permission.notification.request();
+      }
+    } catch (error) {
+      // Startup may be showing the same prompt already.
+      debugPrint('Notification permission request failed: $error');
+    }
+  }
+
+  /// The packages last stored for the active account, whatever their age.
+  Future<List<Recepcion>?> getLastKnownRecepciones() async {
+    final account = (await cache.load('userAccount', '')).toString();
+    final sessionId = (await cache.load('sessionId', '')).toString();
+    if (account.isEmpty || sessionId.isEmpty) {
+      return null;
+    }
+    final body = await _lastKnown(_receptionsCacheKey(account));
+    return body == null ? null : _sortedReceptions(body);
+  }
+
+  /// Whether the next [getRecepciones] has to ask the server.
+  Future<bool> recepcionesAreOutdated() async {
+    final account = (await cache.load('userAccount', '')).toString();
+    return account.isNotEmpty &&
+        !await _isFresh(_receptionsCacheKey(account), receptionsFreshness);
+  }
+
+  /// Notes that the ERP has news about this customer's packages.
+  Future<void> markRecepcionesOutdated() async {
+    final account = (await cache.load('userAccount', '')).toString();
+    if (account.isEmpty) {
+      return;
+    }
+    await _markOutdated(_receptionsCacheKey(account));
+    receptionsChanged.value++;
+  }
+
+  /// Whether [topic] is the one that only the active customer receives.
+  Future<bool> isPersonalTopic(String? topic) async {
+    final account = (await cache.load('userAccount', '')).toString();
+    final sessionId = (await cache.load('sessionId', '')).toString();
+    if (topic == null || account.isEmpty) {
+      return false;
+    }
+    return [
+      account,
+      account.replaceAll(RegExp('[@. ]'), ''),
+      if (sessionId.isNotEmpty) sessionId,
+    ].any((id) => topic.endsWith('${appInfo.pushChannelTopic}_$id'));
+  }
+
+  /// The home screen as this device last knew it, or null when it never loaded
+  /// for the active account. Makes no request.
+  Future<HomeSnapshot?> getHomeSnapshot() async {
+    try {
+      final recepciones = await getLastKnownRecepciones();
+      final empresa = await _lastKnown('empresa');
+      if (recepciones == null || empresa == null) {
+        return null;
+      }
+      final account = (await cache.load('userAccount', '')).toString();
+      final banners = await _lastKnown('banners');
+      final mensajes = await _lastKnown('mensajes');
+      final puntos = await _lastKnown(_puntosCacheKey(account));
+      return (
+        empresa: _readEmpresa(empresa),
+        banners: banners == null ? <BannerImage>[] : bannerFromJson(banners),
+        mensajes:
+            mensajes == null ? <Mensaje>[] : await _activeMensajes(mensajes),
+        recepciones: recepciones,
+        puntos: puntos == null
+            ? Puntos.empty()
+            : Puntos.fromJson(json.decode(puntos)),
+      );
+    } catch (error) {
+      // An entry this version cannot read is the same as having none.
+      debugPrint('Stored home could not be read: $error');
+      return null;
+    }
+  }
+
   Future<List<Recepcion>> getHistoriaRecepciones(
       DateTime desde, DateTime hasta) async {
     var sessionId = (await cache.load('sessionId', ''))
@@ -763,7 +1065,7 @@ class CourierService {
     if (sessionId == "") {
       return <Recepcion>[].toList();
     }
-    await _validateSession();
+    await _validateSession(allowRecent: true);
 
     var dateFormat = DateFormat("yyyy-MM-dd");
 
@@ -787,7 +1089,35 @@ class CourierService {
   }
 
   Future<UserProfile> getUserProfile() async {
-    var empresa = await getEmpresa();
+    final empresa = await getEmpresa();
+    return _buildUserProfile(
+      empresa,
+      await getSucursales(false, trackEvent: false),
+    );
+  }
+
+  /// The profile as this device last knew it. Makes no request.
+  Future<UserProfile?> getLastKnownUserProfile() async {
+    try {
+      final empresa = await _lastKnown('empresa');
+      final sucursales = await _lastKnown('sucursales');
+      if (empresa == null) {
+        return null;
+      }
+      return await _buildUserProfile(
+        _readEmpresa(empresa),
+        sucursales == null ? <Sucursal>[] : sucursalFromJson(sucursales),
+      );
+    } catch (error) {
+      debugPrint('Stored profile could not be read: $error');
+      return null;
+    }
+  }
+
+  Future<UserProfile> _buildUserProfile(
+    Empresa empresa,
+    List<Sucursal> sucursales,
+  ) async {
     var cuenta = await cache.load('userAccount', "");
     var nombre = await cache.load('userName', "");
     var email = await cache.load('userEmail', "");
@@ -801,7 +1131,6 @@ class CourierService {
     var chatUrl = empresa.correoServicio;
     var buzones = <InfoBuzon>[].toList();
 
-    final sucursales = await getSucursales(false, trackEvent: false);
     if (cuenta != "" && sucursal != "") {
       final userSucursal = (sucursales)
           .firstWhereOrNull((element) => element.codigo == sucursal);
@@ -1384,13 +1713,15 @@ class CourierService {
     }
   }
 
+  /// Makes a new launch ask for current content. Banners and branches stay on
+  /// the device so the home screen can open with them.
   Future<void> clearDataCache() async {
     await Future.wait([
-      _destroyCache('banners'),
+      _markOutdated('banners'),
       _destroyCache('noticias'),
       _destroyCache('preguntas'),
       _destroyCache('servicios'),
-      _destroyCache('sucursales'),
+      _markOutdated('sucursales'),
     ]);
   }
 }

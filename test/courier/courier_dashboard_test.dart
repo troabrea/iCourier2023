@@ -18,6 +18,7 @@ import 'package:icourier/services/model/login_model.dart';
 import 'package:icourier/services/model/mensaje.dart';
 import 'package:icourier/services/model/recepcion.dart';
 import 'package:icourier/theme/brand_config.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/brand_test_app.dart';
 
@@ -30,6 +31,7 @@ void main() {
   });
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     await GetIt.I.reset();
     final config = loadTestBrand('bmcargo');
     GetIt.I.registerSingleton<AppInfo>(BmcargoAppInfo());

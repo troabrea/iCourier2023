@@ -35,8 +35,12 @@ class DashboardLoadedState extends DashboardState {
   final int disponiblesCount;
   final int retenidosCount;
   final double montoTotal;
+
+  /// Newer content is on its way to replace this one.
+  final bool refreshing;
   const DashboardLoadedState(
-      {required this.mensajes,
+      {this.refreshing = false,
+      required this.mensajes,
       required this.reclamoUrl,
       required this.moreInfoText,
       required this.moreInfoUrl,
@@ -51,6 +55,9 @@ class DashboardLoadedState extends DashboardState {
       required this.puntos});
   @override
   List<Object?> get props => [
+        refreshing,
+        empresa,
+        mensajes,
         banners,
         recepciones,
         recepcionesCount,
